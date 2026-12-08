@@ -151,7 +151,7 @@ def preview_arguments(url: str, tools: dict) -> list[str]:
         "--simulate", "--no-color", "--encoding", "utf-8", "--socket-timeout", "15",
         "--retries", "0", "--match-filter", "!is_live",
         "--print", PREVIEW_PREFIX + '{"title":%(title)j,"duration":%(duration|0)j,'
-        '"thumbnail":%(thumbnail|null)j,'
+        '"thumbnail":%(thumbnail|null)j,"thumbnails":%(thumbnails.:.{id,url})j,'
         '"formats":%(formats.:.{format_id,height,ext,vcodec,acodec,filesize,filesize_approx,tbr,abr})j}',
     ]
     for runtime in ("deno", "node"):

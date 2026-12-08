@@ -155,7 +155,7 @@ class MainWindow(QMainWindow):
             button.setCheckable(True)
             self.orientation_options.addButton(button, index)
             orientation_layout.addWidget(button)
-        self.orientation_options.idClicked.connect(self._rebuild_quality)
+        self.orientation_options.idClicked.connect(self._change_orientation)
         self.orientations.hide()
         mode_layout.addWidget(self.orientations)
         mode_layout.addStretch()
@@ -707,16 +707,41 @@ class MainWindow(QMainWindow):
         self.preview_title.setText(data.get("title") or "Видео")
         self.preview_title.show()
         self._refresh_size_estimate()
+        self._show_preview_cover()
+
+    def _change_orientation(self) -> None:
+        self._rebuild_quality()
+        self._show_preview_cover()
+
+    def _show_preview_cover(self) -> None:
+        data = self._preview_data
+        if data is None:
+            return
+        orientation = self._twitch_orientation()
         cover_url = data.get("thumbnail")
-        preview_data = self._preview_data
+        if orientation is not None:
+            portrait = orientation == "portrait"
+            self.preview_card.setFixedWidth(252 if portrait else 420)
+            self.cover.setFixedSize(QSize(153, 272) if portrait else QSize(384, 216))
+            wanted = "portrait" if portrait else "default"
+            cover_url = next(
+                (item.get("url") for item in (data.get("thumbnails") or []) if item.get("id") == wanted),
+                None if portrait else cover_url,
+            )
+
+        self.cover.clear()
+        self.cover.hide()
+
+        def current():
+            return self._preview_data is data and self._twitch_orientation() == orientation
 
         def ready():
-            if self._preview_data is preview_data and self._preview_key == key:
+            if current():
                 self.output_modes.show()
                 self.download_button.show()
 
         def show_cover(pixmap):
-            if self._preview_data is preview_data and self._preview_key == key:
+            if current():
                 self.cover.setPixmap(pixmap)
                 self.cover.show()
 
