@@ -54,9 +54,25 @@ def validate_url(value: str) -> str:
         supported = bool(re.fullmatch(r"/@[^/]+/video/\d+/?|/t/[\w-]+/?", path))
     elif host in {"vm.tiktok.com", "vt.tiktok.com"}:
         supported = bool(re.fullmatch(r"/[\w-]+/?", path))
+    elif host == "clips.twitch.tv":
+        supported = path.rstrip("/") != "/embed" and bool(
+            re.fullmatch(r"/(?:[a-zA-Z0-9_]+/)?[a-zA-Z0-9_-]+/?", path)
+        )
+    elif host in {"twitch.tv", "www.twitch.tv", "m.twitch.tv", "go.twitch.tv"}:
+        supported = bool(re.fullmatch(r"/(?:[a-zA-Z0-9_]+/)?clip/[a-zA-Z0-9_-]+/?", path))
     if not supported:
-        raise ValueError("Нужна ссылка на отдельное видео YouTube или TikTok.")
+        raise ValueError("Нужна ссылка на отдельное видео YouTube или TikTok либо на клип Twitch.")
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, ""))
+
+
+def video_platform(url: str) -> str:
+    """Identify a URL already accepted by validate_url."""
+    host = urlsplit(url).hostname or ""
+    if host.endswith("tiktok.com"):
+        return "TikTok"
+    if host.endswith("twitch.tv"):
+        return "Twitch"
+    return "YouTube"
 
 
 def find_tools() -> dict[str, str | None]:

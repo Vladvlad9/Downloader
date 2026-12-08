@@ -2,7 +2,6 @@
 
 import sys
 import tempfile
-from urllib.parse import urlsplit
 from pathlib import Path
 
 from PySide6.QtCore import QProcess, QSettings, QSize, QStandardPaths, QTimer, Qt, QUrl
@@ -15,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from downloader.controller import DownloadController
-from downloader.download import build_arguments, find_tools, preview_arguments, validate_url
+from downloader.download import build_arguments, find_tools, preview_arguments, validate_url, video_platform
 from downloader.photo_tab import PhotoTab
 from downloader.photos import shortcode
 from downloader.icons import sidebar_icon
@@ -23,6 +22,9 @@ from downloader.queue import DownloadQueue
 from downloader.size_estimate import estimate_bytes, size_label
 from downloader.thumbnails import Thumbnails
 from downloader.updater import UpdaterDialog, engine_version
+
+
+PLATFORMS = ("TikTok", "YouTube", "Instagram", "Twitch")
 
 
 class MainWindow(QMainWindow):
@@ -82,8 +84,8 @@ class MainWindow(QMainWindow):
 
         group = QButtonGroup(sidebar)
         self.platform_buttons = group
-        for index, title in enumerate(("TikTok", "YouTube", "Instagram")):
-            button = QPushButton("Instagram · Фото" if index == 2 else title)
+        for index, title in enumerate(PLATFORMS):
+            button = QPushButton("Instagram · Фото" if title == "Instagram" else title)
             button.setIcon(sidebar_icon(title))
             button.setIconSize(QSize(20, 20))
             button.setObjectName("navigation")
@@ -331,15 +333,17 @@ class MainWindow(QMainWindow):
         self.url.setFocus()
 
     def _select_platform(self, pages: QStackedWidget, index: int) -> None:
-        if index == 2:
+        platform = PLATFORMS[index]
+        if platform == "Instagram":
             self.player.pause()
             pages.setCurrentWidget(self.photos)
             return
         pages.setCurrentIndex(0)
-        self._video_platform = ("TikTok", "YouTube")[index]
+        self._video_platform = platform
         self._invalidate_preview()
-        self._style_video_page(index == 0)
-        self.url.setPlaceholderText(f"Вставь ссылку на видео {self._video_platform}")
+        self._style_video_page(platform == "TikTok")
+        media = "клип" if platform == "Twitch" else "видео"
+        self.url.setPlaceholderText(f"Вставь ссылку на {media} {platform}")
         self._clear_result()
         if not self.controller.running:
             self.activity.hide()
@@ -387,6 +391,18 @@ class MainWindow(QMainWindow):
             }
             QProgressBar::chunk { background: #bc303c; }
         """)
+        if self._video_platform == "Twitch":
+            self.video_page.setStyleSheet("""
+                QWidget#youtubePage { background: #17141e; }
+                QWidget#previewCard, QWidget#linkComposer {
+                    background: #241e31; border: 1px solid #554268; border-radius: 14px;
+                }
+                QPushButton#primary { background: #9e6aff; color: #160c28; }
+                QPushButton#primary:hover { background: #bc97ff; }
+                QPushButton#qualityOption:checked { background: #4a3167; border-color: #9e6aff; }
+                QProgressBar::chunk { background: #8650e5; }
+            """)
+
 
     def _schedule_link_preview(self, field: QLineEdit, text: str) -> None:
         self._edited_link = (field, text, self.platform_buttons.checkedId())
@@ -404,11 +420,11 @@ class MainWindow(QMainWindow):
                 url = validate_url(text)
             except ValueError:
                 return
-            platform = 0 if (urlsplit(url).hostname or "").endswith("tiktok.com") else 1
+            platform = PLATFORMS.index(video_platform(url))
             field, preview, request = self.url, self.preview, self._request_preview
         else:
             url = f"https://www.instagram.com/p/{code}/"
-            platform = 2
+            platform = PLATFORMS.index("Instagram")
             field, preview, request = self.photos.url, self.photos.preview, self.photos._request_preview
 
         if original_platform != platform:
@@ -564,8 +580,7 @@ class MainWindow(QMainWindow):
 
     def _video_url(self) -> str:
         url = validate_url(self.url.text())
-        host = urlsplit(url).hostname or ""
-        platform = "TikTok" if host.endswith("tiktok.com") else "YouTube"
+        platform = video_platform(url)
         if platform != self._video_platform:
             raise ValueError(f"Эта ссылка из {platform}. Выбери {platform} в боковом меню.")
         return url
@@ -644,8 +659,12 @@ class MainWindow(QMainWindow):
         key = self._preview_key
         if key is None:
             return
-        self._preview_data = data
         formats = data.get("formats") or []
+        if self._video_platform == "Twitch":
+            # Twitch exposes MP4 clip files without explicit codec metadata.
+            formats = [dict(fmt, vcodec=fmt.get("vcodec") or "unknown",
+                            acodec=fmt.get("acodec") or "unknown") for fmt in formats]
+        self._preview_data = {**data, "formats": formats}
         tools = find_tools()
         self._preview_can_merge = bool(tools["ffmpeg"])
         can_merge = tools["ffmpeg"] and any(f.get("acodec") not in ("none", None) for f in formats)
@@ -667,14 +686,15 @@ class MainWindow(QMainWindow):
         self.preview_title.show()
         self._refresh_size_estimate()
         cover_url = data.get("thumbnail")
+        preview_data = self._preview_data
 
         def ready():
-            if self._preview_data is data and self._preview_key == key:
+            if self._preview_data is preview_data and self._preview_key == key:
                 self.output_modes.show()
                 self.download_button.show()
 
         def show_cover(pixmap):
-            if self._preview_data is data and self._preview_key == key:
+            if self._preview_data is preview_data and self._preview_key == key:
                 self.cover.setPixmap(pixmap)
                 self.cover.show()
 
@@ -731,7 +751,7 @@ class MainWindow(QMainWindow):
         self._set_busy(True)
         if not tools["ffmpeg"]:
             self._log("FFmpeg не найден: доступны только форматы с готовой звуковой дорожкой.")
-        if not (tools["deno"] or tools["node"]):
+        if platform == "YouTube" and not (tools["deno"] or tools["node"]):
             self._log("Для YouTube установи Deno или Node.js 22+ и перезапусти приложение.")
         self.controller.start(arguments)
 

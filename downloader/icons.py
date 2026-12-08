@@ -14,6 +14,9 @@ MARKS = {
         '<path d="M14 4v11a4 4 0 1 1-4-4M14 4c0 3 2 5 5 5" '
         'fill="none" stroke="white" stroke-width="3" stroke-linecap="round"/>'
     ),
+    "Twitch": '<path d="M4 3h17v12l-5 5h-4l-3 3v-3H4z" fill="#a970ff"/>'
+              '<path d="M7 5h12v9l-4 4h-3l-2 2v-2H7z" fill="#211634"/>'
+              '<path d="M11 8v5m4-5v5" stroke="white" stroke-width="2"/>',
     "YouTube": '<rect x="1" y="4" width="22" height="16" rx="5" fill="#ff303f"/>'
                '<path d="M10 8v8l6-4z" fill="white"/>',
     "Instagram": '<defs><linearGradient id="ig" x2="1" y2="1">'
