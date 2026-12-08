@@ -145,6 +145,19 @@ class MainWindow(QMainWindow):
             mode_layout.addWidget(button)
         self.output_options.button(0).setChecked(True)
         self.output_options.idClicked.connect(self._update_output_mode)
+        self.orientations = QWidget()
+        orientation_layout = QHBoxLayout(self.orientations)
+        orientation_layout.setContentsMargins(8, 0, 0, 0)
+        self.orientation_options = QButtonGroup(self.orientations)
+        for index, label in enumerate(("Альбомная", "Портретная")):
+            button = QPushButton(label)
+            button.setObjectName("qualityOption")
+            button.setCheckable(True)
+            self.orientation_options.addButton(button, index)
+            orientation_layout.addWidget(button)
+        self.orientation_options.idClicked.connect(self._rebuild_quality)
+        self.orientations.hide()
+        mode_layout.addWidget(self.orientations)
         mode_layout.addStretch()
         self.output_modes.hide()
         composer_layout.addWidget(self.output_modes)
@@ -553,6 +566,7 @@ class MainWindow(QMainWindow):
     def _update_output_mode(self) -> None:
         audio_only = self.output_options.checkedId() == 1
         self.format_buttons.setVisible(not audio_only)
+        self.orientations.setVisible(not audio_only and self._twitch_orientation() is not None)
         self.extra_quality.setVisible(not audio_only and bool(self._preview_data) and
                                       bool(self.extra_quality_menu.actions()))
         if self.queue.active:
@@ -572,7 +586,7 @@ class MainWindow(QMainWindow):
         minutes, seconds = divmod(duration, 60)
         prefix = f"{minutes}:{seconds:02d} · " if duration else ""
         result = estimate_bytes(
-            data, self._selected_height(), self._preview_can_merge,
+            {**data, "formats": self._selected_formats()}, self._selected_height(), self._preview_can_merge,
             audio_only=self.output_options.checkedId() == 1,
         )
         self.preview_text.setText(prefix + size_label(result))
@@ -604,6 +618,12 @@ class MainWindow(QMainWindow):
         self.download_button.hide()
         self.output_modes.hide()
         self.output_options.button(0).setChecked(True)
+        self._reset_quality()
+        self._update_output_mode()
+        self.result_spacer.setVisible(self.result.isHidden())
+        self.preview.cancel()
+
+    def _reset_quality(self) -> None:
         self._extra_height = None
         self.extra_quality.setChecked(False)
         self.extra_quality.hide()
@@ -614,9 +634,21 @@ class MainWindow(QMainWindow):
                 button.hide()
                 button.deleteLater()
         self.quality_options.button(0).setChecked(True)
-        self._update_output_mode()
-        self.result_spacer.setVisible(self.result.isHidden())
-        self.preview.cancel()
+        self.extra_quality_menu.clear()
+
+    def _twitch_orientation(self) -> str | None:
+        if self._video_platform != "Twitch" or not self._preview_data or not self._preview_data["formats"]:
+            return None
+        index = self.orientation_options.checkedId()
+        return ("landscape", "portrait")[index] if index in (0, 1) else None
+
+    def _selected_formats(self) -> list:
+        formats = self._preview_data["formats"]
+        orientation = self._twitch_orientation()
+        if orientation is None:
+            return formats
+        return [fmt for fmt in formats if
+                str(fmt.get("format_id") or "").startswith("portrait") == (orientation == "portrait")]
 
     def _select_quality(self, _index: int) -> None:
         self._extra_height = None
@@ -665,23 +697,13 @@ class MainWindow(QMainWindow):
             formats = [dict(fmt, vcodec=fmt.get("vcodec") or "unknown",
                             acodec=fmt.get("acodec") or "unknown") for fmt in formats]
         self._preview_data = {**data, "formats": formats}
-        tools = find_tools()
-        self._preview_can_merge = bool(tools["ffmpeg"])
-        can_merge = tools["ffmpeg"] and any(f.get("acodec") not in ("none", None) for f in formats)
-        heights = {
-            f["height"] for f in formats
-            if isinstance(f.get("height"), int) and f.get("vcodec") not in ("none", None)
-            and (can_merge or f.get("acodec") not in ("none", None))
-        }
-        offered = sorted((height for height in heights if height > 0), reverse=True)
-        for height in offered[:3]:
-            self._add_quality_button(height)
-        self.extra_quality_menu.clear()
-        self.extra_quality.setText("Ещё")
-        for height in offered[3:]:
-            action = self.extra_quality_menu.addAction(f"{height}p")
-            action.triggered.connect(lambda checked=False, value=height: self._select_extra_height(value))
-        self.extra_quality.setVisible(len(offered) > 3)
+        self._preview_can_merge = bool(find_tools()["ffmpeg"])
+        if self._video_platform == "Twitch" and formats:
+            portrait = [str(fmt.get("format_id") or "").startswith("portrait") for fmt in formats]
+            self.orientation_options.button(0).setVisible(not all(portrait))
+            self.orientation_options.button(1).setVisible(any(portrait))
+            self.orientation_options.button(int(all(portrait))).setChecked(True)
+        self._rebuild_quality()
         self.preview_title.setText(data.get("title") or "Видео")
         self.preview_title.show()
         self._refresh_size_estimate()
@@ -703,6 +725,28 @@ class MainWindow(QMainWindow):
         else:
             ready()
 
+    def _rebuild_quality(self) -> None:
+        if self._preview_data is None:
+            return
+        self._reset_quality()
+        formats = self._selected_formats()
+        can_merge = self._preview_can_merge and any(f.get("acodec") not in ("none", None) for f in formats)
+        heights = {
+            f["height"] for f in formats
+            if isinstance(f.get("height"), int) and f.get("vcodec") not in ("none", None)
+            and (can_merge or f.get("acodec") not in ("none", None))
+        }
+        offered = sorted((height for height in heights if height > 0), reverse=True)
+        for height in offered[:3]:
+            self._add_quality_button(height)
+        self.extra_quality_menu.clear()
+        self.extra_quality.setText("Ещё")
+        for height in offered[3:]:
+            action = self.extra_quality_menu.addAction(f"{height}p")
+            action.triggered.connect(lambda checked=False, value=height: self._select_extra_height(value))
+        self.extra_quality.setVisible(len(offered) > 3)
+        self._update_output_mode()
+
     def _preview_finished(self, outcome, message):
         self.preview_timeout.stop()
         self.inspect_button.setEnabled(True)
@@ -723,7 +767,10 @@ class MainWindow(QMainWindow):
                 return
             audio_only = self.output_options.checkedId() == 1
             height = None if audio_only else self._selected_height()
-            arguments = build_arguments(url, folder, height, tools, exact_height=True, audio_only=audio_only)
+            arguments = build_arguments(
+                url, folder, height, tools, exact_height=True, audio_only=audio_only,
+                twitch_orientation=self._twitch_orientation(),
+            )
             folder.mkdir(parents=True, exist_ok=True)
             with tempfile.TemporaryFile(dir=folder):
                 pass  # Verify write access before starting a network request.

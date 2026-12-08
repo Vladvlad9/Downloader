@@ -89,7 +89,7 @@ def find_tools() -> dict[str, str | None]:
 
 def build_arguments(
     url: str, folder: Path, height: int | None, tools: dict, *, exact_height: bool = False,
-    audio_only: bool = False,
+    audio_only: bool = False, twitch_orientation: str | None = None,
 ) -> list[str]:
     url = validate_url(url)
     if audio_only and not tools.get("ffmpeg"):
@@ -109,6 +109,10 @@ def build_arguments(
     if audio_only:
         format_selector = "ba/b"
     suffix = " (mp3)" if audio_only else " (audio)"
+    if twitch_orientation and not audio_only:
+        operator = {"landscape": "!^=", "portrait": "^="}[twitch_orientation]
+        format_selector = f"b[format_id{operator}portrait]{limit}"
+        suffix = f" ({twitch_orientation})"
     # Machine-readable output is separate from human-readable diagnostic lines.
     progress = (
         'download:' + PROGRESS_PREFIX + '{"status":%(progress.status)j,'
@@ -148,7 +152,7 @@ def preview_arguments(url: str, tools: dict) -> list[str]:
         "--retries", "0", "--match-filter", "!is_live",
         "--print", PREVIEW_PREFIX + '{"title":%(title)j,"duration":%(duration|0)j,'
         '"thumbnail":%(thumbnail|null)j,'
-        '"formats":%(formats.:.{height,ext,vcodec,acodec,filesize,filesize_approx,tbr,abr})j}',
+        '"formats":%(formats.:.{format_id,height,ext,vcodec,acodec,filesize,filesize_approx,tbr,abr})j}',
     ]
     for runtime in ("deno", "node"):
         if tools.get(runtime):
