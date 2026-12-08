@@ -60,8 +60,11 @@ def validate_url(value: str) -> str:
         )
     elif host in {"twitch.tv", "www.twitch.tv", "m.twitch.tv", "go.twitch.tv"}:
         supported = bool(re.fullmatch(r"/(?:[a-zA-Z0-9_]+/)?clip/[a-zA-Z0-9_-]+/?", path))
+    elif host in {"soundcloud.com", "www.soundcloud.com", "m.soundcloud.com"}:
+        track = re.fullmatch(r"/[a-zA-Z0-9_-]+/([a-zA-Z0-9_-]+)/?", path)
+        supported = bool(track and track[1] not in {"tracks", "sets", "albums", "reposts", "likes", "popular-tracks"})
     if not supported:
-        raise ValueError("Нужна ссылка на отдельное видео YouTube или TikTok либо на клип Twitch.")
+        raise ValueError("Нужна ссылка на отдельное видео YouTube или TikTok, клип Twitch либо трек SoundCloud.")
     return urlunsplit((parts.scheme, parts.netloc, path, parts.query, ""))
 
 
@@ -72,6 +75,8 @@ def video_platform(url: str) -> str:
         return "TikTok"
     if host.endswith("twitch.tv"):
         return "Twitch"
+    if host.endswith("soundcloud.com"):
+        return "SoundCloud"
     return "YouTube"
 
 
@@ -146,16 +151,19 @@ def build_arguments(
 
 
 def preview_arguments(url: str, tools: dict) -> list[str]:
+    url = validate_url(url)
     arguments = [
         "--ignore-config", "--no-plugin-dirs", "--no-playlist", "--playlist-items", "1",
         "--simulate", "--no-color", "--encoding", "utf-8", "--socket-timeout", "15",
         "--retries", "0", "--match-filter", "!is_live",
         "--print", PREVIEW_PREFIX + '{"title":%(title)j,"duration":%(duration|0)j,'
-        '"thumbnail":%(thumbnail|null)j,"thumbnails":%(thumbnails.:.{id,url})j,'
+        '"artist":%(artist,creator,uploader|null)j,"thumbnail":%(thumbnail|null)j,"thumbnails":%(thumbnails.:.{id,url})j,'
         '"formats":%(formats.:.{format_id,height,ext,vcodec,acodec,filesize,filesize_approx,tbr,abr})j}',
     ]
+    if video_platform(url) == "SoundCloud":
+        arguments += ["--format", "ba"]
     for runtime in ("deno", "node"):
         if tools.get(runtime):
             arguments += ["--js-runtimes", f"{runtime}:{tools[runtime]}"]
             break
-    return arguments + ["--", validate_url(url)]
+    return arguments + ["--", url]

@@ -17,6 +17,8 @@ MARKS = {
     "Twitch": '<path d="M4 3h17v12l-5 5h-4l-3 3v-3H4z" fill="#a970ff"/>'
               '<path d="M7 5h12v9l-4 4h-3l-2 2v-2H7z" fill="#211634"/>'
               '<path d="M11 8v5m4-5v5" stroke="white" stroke-width="2"/>',
+    "SoundCloud": '<path d="M10 15a4.5 4.5 0 0 1 8-4 3.5 3.5 0 1 1 2 6.4H10z" fill="#ff7638"/>'
+                  '<path d="M2 14v2m2-4v5m2-6v6m2-7v7" stroke="#ff7638" stroke-linecap="round"/>',
     "YouTube": '<rect x="1" y="4" width="22" height="16" rx="5" fill="#ff303f"/>'
                '<path d="M10 8v8l6-4z" fill="white"/>',
     "Instagram": '<defs><linearGradient id="ig" x2="1" y2="1">'

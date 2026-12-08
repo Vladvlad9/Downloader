@@ -4,7 +4,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PySide6.QtCore import QProcess, QSettings, QSize, QStandardPaths, QTimer, Qt, QUrl
+from PySide6.QtCore import QEvent, QProcess, QSettings, QSize, QStandardPaths, QTimer, Qt, QUrl
 from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -22,10 +22,11 @@ from downloader.icons import sidebar_icon
 from downloader.queue import DownloadQueue
 from downloader.size_estimate import estimate_bytes, size_label
 from downloader.thumbnails import Thumbnails
+from downloader.track_player import TrackPlayer
 from downloader.updater import UpdaterDialog, engine_version
 
 
-PLATFORMS = ("TikTok", "YouTube", "Instagram", "Twitch")
+PLATFORMS = ("TikTok", "YouTube", "Instagram", "Twitch", "SoundCloud")
 
 
 class MainWindow(QMainWindow):
@@ -120,6 +121,8 @@ class MainWindow(QMainWindow):
         layout.setContentsMargins(28, 24, 28, 24)
         layout.setSpacing(14)
         composer = QWidget()
+        self.link_composer = composer
+        self._compact_link = False
         composer.setObjectName("linkComposer")
         composer_layout = QVBoxLayout(composer)
         composer_layout.setContentsMargins(14, 12, 14, 12)
@@ -163,7 +166,9 @@ class MainWindow(QMainWindow):
         self.output_modes.hide()
         composer_layout.addWidget(self.output_modes)
 
-        composer_actions = QHBoxLayout()
+        self.link_actions = QWidget()
+        composer_actions = QHBoxLayout(self.link_actions)
+        composer_actions.setContentsMargins(0, 0, 0, 0)
         self.quality_options = QButtonGroup(composer)
         self.quality_options.idClicked.connect(self._select_quality)
         self.format_buttons = QWidget()
@@ -188,7 +193,9 @@ class MainWindow(QMainWindow):
         self.download_button.clicked.connect(self._start)
         self.download_button.hide()
         composer_actions.addWidget(self.download_button)
-        composer_layout.addLayout(composer_actions)
+        composer_layout.addWidget(self.link_actions)
+        composer.installEventFilter(self)
+        self.url.installEventFilter(self)
 
         download_location = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation)
         self.default_video_folder = str(Path(download_location or Path.home()) / "Downloader")
@@ -224,13 +231,17 @@ class MainWindow(QMainWindow):
         self.result.setObjectName("videoResult")
         result_layout = QVBoxLayout(self.result)
         result_layout.setContentsMargins(0, 0, 0, 0)
+        self.standard_result = QWidget()
+        standard_layout = QVBoxLayout(self.standard_result)
+        standard_layout.setContentsMargins(0, 0, 0, 0)
+        result_layout.addWidget(self.standard_result, 1)
         self.result_title = QLabel()
         self.result_title.setTextFormat(Qt.TextFormat.PlainText)
         self.result_title.setWordWrap(True)
-        result_layout.addWidget(self.result_title)
+        standard_layout.addWidget(self.result_title)
         self.result_body = QBoxLayout(QBoxLayout.Direction.TopToBottom)
         self.result_body.setSpacing(12)
-        result_layout.addLayout(self.result_body, 1)
+        standard_layout.addLayout(self.result_body, 1)
         self.video = QVideoWidget()
         self.video.setMinimumHeight(160)
         self.result_body.addWidget(self.video, 1)
@@ -256,6 +267,9 @@ class MainWindow(QMainWindow):
         self.edit_clip.hide()
         result_actions.addWidget(self.edit_clip)
         self.result_body.addLayout(result_actions)
+        self.track_player = TrackPlayer(self.player, self.audio, self._reveal_video)
+        self.track_player.hide()
+        result_layout.addWidget(self.track_player, 1, Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.result, 1)
         self.result.hide()
         self.result_spacer = QWidget()
@@ -360,7 +374,7 @@ class MainWindow(QMainWindow):
         self._video_platform = platform
         self._invalidate_preview()
         self._style_video_page(platform == "TikTok")
-        media = "клип" if platform == "Twitch" else "видео"
+        media = {"Twitch": "клип", "SoundCloud": "трек"}.get(platform, "видео")
         self.url.setPlaceholderText(f"Вставь ссылку на {media} {platform}")
         self._clear_result()
         if not self.controller.running:
@@ -525,6 +539,11 @@ class MainWindow(QMainWindow):
     def _show_result(self) -> None:
         path = self._session_videos.get(self._video_platform)
         if path and Path(path).is_file():
+            track = self._video_platform == "SoundCloud"
+            self.standard_result.setVisible(not track)
+            self.track_player.setVisible(track)
+            if track:
+                self.track_player.load(Path(path))
             self.result_title.setText(Path(path).name)
             is_video = Path(path).suffix.lower() != ".mp3"
             self.video.setVisible(is_video)
@@ -533,6 +552,26 @@ class MainWindow(QMainWindow):
             self.result_spacer.hide()
             self.result.show()
             self.player.setSource(QUrl.fromLocalFile(path))
+            if self._preview_key is None and not self.link_timer.isActive():
+                self._compact_link = True
+                self._set_link_expanded(False)
+
+    def _set_link_expanded(self, expanded: bool) -> None:
+        self.link_actions.setVisible(expanded)
+        margin = 12 if expanded else 4
+        self.link_composer.layout().setContentsMargins(14, margin, 14, margin)
+
+    def eventFilter(self, watched, event):
+        if self._compact_link:
+            if watched is self.link_composer:
+                if event.type() == QEvent.Type.Enter:
+                    self._set_link_expanded(True)
+                elif event.type() == QEvent.Type.Leave:
+                    self._set_link_expanded(False)
+            elif watched is self.url and event.type() == QEvent.Type.FocusIn:
+                if event.reason() in (Qt.FocusReason.TabFocusReason, Qt.FocusReason.BacktabFocusReason):
+                    self._set_link_expanded(True)
+        return super().eventFilter(watched, event)
 
     def _edit_current_clip(self) -> None:
         source = self.player.source().toLocalFile()
@@ -568,6 +607,8 @@ class MainWindow(QMainWindow):
 
     def _playback_error(self, error: QMediaPlayer.Error, message: str) -> None:
         if error != QMediaPlayer.Error.NoError:
+            if self._video_platform == "SoundCloud":
+                self.track_player.show_error(message)
             self.play_button.setEnabled(False)
             self.result_title.setText("Открой видео в системном плеере: " + message)
 
@@ -580,8 +621,11 @@ class MainWindow(QMainWindow):
         if hasattr(self, "download_button"):
             self._update_output_mode()
 
+    def _audio_only(self) -> bool:
+        return self._video_platform == "SoundCloud" or self.output_options.checkedId() == 1
+
     def _update_output_mode(self) -> None:
-        audio_only = self.output_options.checkedId() == 1
+        audio_only = self._audio_only()
         self.format_buttons.setVisible(not audio_only)
         self.orientations.setVisible(not audio_only and self._twitch_orientation() is not None)
         self.extra_quality.setVisible(not audio_only and bool(self._preview_data) and
@@ -604,9 +648,10 @@ class MainWindow(QMainWindow):
         prefix = f"{minutes}:{seconds:02d} · " if duration else ""
         result = estimate_bytes(
             {**data, "formats": self._selected_formats()}, self._selected_height(), self._preview_can_merge,
-            audio_only=self.output_options.checkedId() == 1,
+            audio_only=self._audio_only(),
         )
-        self.preview_text.setText(prefix + size_label(result))
+        artist = data.get("artist") if self._video_platform == "SoundCloud" else None
+        self.preview_text.setText((f"{artist}\n" if artist else "") + prefix + size_label(result))
         self.preview_text.show()
 
     def _video_url(self) -> str:
@@ -626,6 +671,8 @@ class MainWindow(QMainWindow):
             button.setChecked(True)
 
     def _invalidate_preview(self) -> None:
+        self._compact_link = False
+        self._set_link_expanded(True)
         self._preview_key = None
         self._preview_data = None
         self.preview_card.hide()
@@ -736,6 +783,9 @@ class MainWindow(QMainWindow):
             return
         orientation = self._twitch_orientation()
         cover_url = data.get("thumbnail")
+        if self._video_platform == "SoundCloud":
+            self.preview_card.setFixedWidth(310)
+            self.cover.setFixedSize(250, 250)
         if orientation is not None:
             portrait = orientation == "portrait"
             self.preview_card.setFixedWidth(252 if portrait else 420)
@@ -754,7 +804,7 @@ class MainWindow(QMainWindow):
 
         def ready():
             if current():
-                self.output_modes.show()
+                self.output_modes.setVisible(self._video_platform != "SoundCloud")
                 self.download_button.show()
 
         def show_cover(pixmap):
@@ -807,7 +857,7 @@ class MainWindow(QMainWindow):
                 return
             if self.download_button.isHidden():
                 return
-            audio_only = self.output_options.checkedId() == 1
+            audio_only = self._audio_only()
             height = None if audio_only else self._selected_height()
             arguments = build_arguments(
                 url, folder, height, tools, exact_height=True, audio_only=audio_only,
@@ -828,6 +878,8 @@ class MainWindow(QMainWindow):
         self.queue.add(label, self.controller, lambda: self._run_video(platform, arguments, tools))
 
     def _run_video(self, platform, arguments, tools):
+        self._compact_link = False
+        self._set_link_expanded(True)
         self._clear_result()
         self._download_platform = platform
         self.activity.show()
