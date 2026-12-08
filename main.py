@@ -17,6 +17,7 @@ def main() -> None:
         download(sys.argv[2:])
         return
 
+
     from PySide6.QtWidgets import QApplication
 
     from downloader.window import MainWindow
