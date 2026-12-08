@@ -1,0 +1,40 @@
+name: Build Downloader
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/build-desktop.yml"
+      - "packaging/**"
+      - "downloader/**"
+      - "main.py"
+      - "requirements*.txt"
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            target: macOS-arm64
+          - os: windows-2022
+            target: Windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+      - run: python -m pip install -r requirements-build.txt
+      - run: python packaging/build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Downloader-${{ matrix.target }}
+          path: dist/Downloader-${{ matrix.target }}.zip
+          if-no-files-found: error

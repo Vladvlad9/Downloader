@@ -1,0 +1,13 @@
+Downloader bundles components from the following projects.
+
+FFmpeg and ffprobe: https://ffmpeg.org/
+Binary release and build sources: https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.1.1
+Corresponding build scripts: https://github.com/eugeneware/ffmpeg-static/tree/b6.1.1
+FFmpeg license text for this build: FFmpeg-LICENSE.txt
+
+Deno v2.9.8: https://github.com/denoland/deno/releases/tag/v2.9.8
+License and notices: https://github.com/denoland/deno/blob/v2.9.8/LICENSE.md
+
+PySide6 / Qt: https://doc.qt.io/qtforpython-6/ and https://www.qt.io/licensing/
+yt-dlp and EJS: https://github.com/yt-dlp/yt-dlp and https://github.com/yt-dlp/ejs
+Instaloader: https://github.com/instaloader/instaloader
