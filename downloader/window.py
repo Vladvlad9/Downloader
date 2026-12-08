@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QMainWindow, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
+from downloader.clip_editor import ClipEditor
 from downloader.controller import DownloadController
 from downloader.download import build_arguments, find_tools, preview_arguments, validate_url, video_platform
 from downloader.photo_tab import PhotoTab
@@ -250,6 +251,10 @@ class MainWindow(QMainWindow):
         reveal = QPushButton("Открыть в папке")
         reveal.clicked.connect(self._reveal_video)
         result_actions.addWidget(reveal)
+        self.edit_clip = QPushButton("Редактировать клип")
+        self.edit_clip.clicked.connect(self._edit_current_clip)
+        self.edit_clip.hide()
+        result_actions.addWidget(self.edit_clip)
         self.result_body.addLayout(result_actions)
         layout.addWidget(self.result, 1)
         self.result.hide()
@@ -521,11 +526,23 @@ class MainWindow(QMainWindow):
         path = self._session_videos.get(self._video_platform)
         if path and Path(path).is_file():
             self.result_title.setText(Path(path).name)
-            self.video.setVisible(Path(path).suffix.lower() != ".mp3")
+            is_video = Path(path).suffix.lower() != ".mp3"
+            self.video.setVisible(is_video)
+            self.edit_clip.setVisible(is_video and self._video_platform == "Twitch" and bool(find_tools()["ffmpeg"]))
             self.play_button.setEnabled(True)
             self.result_spacer.hide()
             self.result.show()
             self.player.setSource(QUrl.fromLocalFile(path))
+
+    def _edit_current_clip(self) -> None:
+        source = self.player.source().toLocalFile()
+        ffmpeg = find_tools()["ffmpeg"]
+        if not source or not ffmpeg or not Path(source).is_file():
+            return
+        self.player.pause()
+        editor = ClipEditor(Path(source), ffmpeg, self)
+        editor.exec()
+        editor.deleteLater()
 
     def _toggle_playback(self) -> None:
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
