@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
     QCheckBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QProgressBar, QPushButton, QVBoxLayout, QWidget,
 )
 
+from downloader.design import Welcome, link_row, media_area
 from downloader.controller import DownloadController
 from downloader.photos import shortcode
 from downloader.thumbnails import Thumbnails
@@ -63,9 +64,7 @@ class PhotoTab(QWidget):
         self.saved_folder = None
         self.saved_photo = None
 
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(14)
+        layout = media_area(self)
 
         self.card = QWidget()
         self.card.setObjectName("previewCard")
@@ -118,7 +117,7 @@ class PhotoTab(QWidget):
         card_layout.addWidget(self.preview_note)
         layout.addWidget(self.card, 1, Qt.AlignmentFlag.AlignCenter)
         self.card.hide()
-        self.spacer = QWidget()
+        self.spacer = Welcome("Instagram", "Instagram", "Вставьте ссылку на публикацию с фото")
         layout.addWidget(self.spacer, 1)
 
         self.activity = QWidget()
@@ -150,53 +149,21 @@ class PhotoTab(QWidget):
         self.url = QLineEdit()
         self.url.setObjectName("linkInput")
         self.url.setAccessibleName("Ссылка на публикацию Instagram")
-        self.url.setPlaceholderText("Вставь ссылку на публикацию Instagram")
+        self.url.setPlaceholderText("Вставьте ссылку на публикацию Instagram")
         self.url.setClearButtonEnabled(True)
         self.url.returnPressed.connect(self._start)
         self.url.textChanged.connect(self._invalidate_preview)
-        composer_layout.addWidget(self.url)
-        composer_actions = QHBoxLayout()
-        composer_actions.addStretch()
-        self.inspect_button = QPushButton("Предпросмотр")
+        self.inspect_button = QPushButton()
         self.inspect_button.clicked.connect(self._request_preview)
-        composer_actions.addWidget(self.inspect_button)
+        composer_layout.addLayout(link_row(self.url, self.inspect_button))
         self.download = QPushButton("Скачать фото ↓")
         self.download.setObjectName("primary")
         self.download.clicked.connect(self._start)
         self.download.hide()
-        composer_actions.addWidget(self.download)
-        composer_layout.addLayout(composer_actions)
-        layout.addWidget(composer)
+        composer_layout.addWidget(self.download, 0, Qt.AlignmentFlag.AlignRight)
+        self.layout().addWidget(composer)
         self.queue.changed.connect(self._queue_changed)
         self._queue_changed()
-        self.setStyleSheet("""
-            QWidget#instagramPage { background: #19161e; }
-            QWidget#previewCard {
-                background: #24202b; border: 1px solid #684759; border-radius: 16px;
-            }
-            QWidget#linkComposer {
-                background: #24202b; border: 1px solid #554258; border-radius: 16px;
-            }
-            QLabel#instagramImage { background: #15121a; border-radius: 9px; }
-            QLabel#instagramImage:focus { border: 1px solid #bb75a4; }
-            QLabel#previewTitle { color: #f8e9fa; }
-            QPushButton#carouselArrow {
-                background: #3a2b41; color: #f6def2; border: 1px solid #73506c;
-                border-radius: 16px; padding: 0; min-width: 32px; min-height: 32px;
-                font-size: 20px;
-            }
-            QPushButton#carouselArrow:hover { background: #56394e; }
-            QPushButton#carouselArrow:disabled { color: #9c8298; }
-            QPushButton#primary {
-                background: qlineargradient(x1:0, y1:0, x2:1, y2:1,
-                    stop:0 #a93d77, stop:1 #7746a5);
-                color: white; border: 1px solid #bb75a4;
-            }
-            QPushButton#primary:hover {
-                background: #8d3e91;
-            }
-            QProgressBar::chunk { background: #a64c91; }
-        """)
 
     def _queue_changed(self):
         self.download.setText("Фото в очередь" if self.queue.active else "Скачать фото ↓")
@@ -369,6 +336,7 @@ class PhotoTab(QWidget):
         self.queue.add("Instagram", self.controller, lambda: self._run(arguments))
 
     def _run(self, arguments):
+        self.spacer.hide()
         self.activity.show()
         self.open_folder.hide()
         self.progress.show()

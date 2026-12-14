@@ -32,11 +32,32 @@ MARKS = {
 }
 
 
+for name, path in {
+    "Главная": "M3 10L12 3 21 10V21H15V14H9V21H3Z",
+    "История": "M3 10A9 9 0 1 1 4 17M3 4V10H9M12 7V12L16 14",
+    "Избранное": "M12 21L3 12C-2 4 8 0 12 7C16 0 26 4 21 12Z",
+    "Редактор": "M9 7a3 3 0 1 1-6 0a3 3 0 1 1 6 0M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0M8 9L21 20M8 15L21 4",
+    "panel": "M3 4H21V20H3ZM9 4V20",
+    "link": "M10 14L14 10M8 10L5 13A4 4 0 0 0 11 19L14 16M10 8L13 5A4 4 0 0 1 19 11L16 14",
+    "arrow": "M12 20V4M5 11L12 4L19 11",
+}.items():
+    MARKS[name] = (f'<path d="{path}" fill="none" stroke="#dedee7" stroke-width="1.8" '
+                   'stroke-linecap="round" stroke-linejoin="round"/>')
+
+MARKS["Downloader"] = (
+    '<defs><linearGradient id="a" x2="1" y2="1"><stop stop-color="#bf9aff"/>'
+    '<stop offset="1" stop-color="#6936e6"/></linearGradient></defs>'
+    '<rect x="1" y="1" width="22" height="22" rx="7" fill="url(#a)"/>'
+    '<path d="M12 5V15M7.5 10.5L12 15L16.5 10.5M7 18H17" fill="none" '
+    'stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>'
+)
+
+
 def sidebar_icon(name: str) -> QIcon:
     source = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{MARKS[name]}</svg>'
     renderer = QSvgRenderer(QByteArray(source.encode()))
-    pixmap = QPixmap(48, 48)
-    pixmap.setDevicePixelRatio(2)
+    pixmap = QPixmap(144, 144)
+    pixmap.setDevicePixelRatio(6)
     pixmap.fill(Qt.GlobalColor.transparent)
     painter = QPainter(pixmap)
     renderer.render(painter, QRectF(0, 0, 24, 24))
