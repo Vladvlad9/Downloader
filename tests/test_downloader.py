@@ -13,11 +13,12 @@ from unittest.mock import patch
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import psutil
-from PySide6.QtCore import QEventLoop, QTimer
+from PySide6.QtCore import QEventLoop, QSettings, QTimer
 from PySide6.QtWidgets import QApplication
 
 from downloader.controller import DownloadController, kill_process_tree
 from downloader.download import build_arguments, validate_url
+from downloader.library import Library
 from downloader.window import MainWindow
 
 
@@ -158,6 +159,45 @@ class WorkerTests(unittest.TestCase):
 
 
 class WindowTests(unittest.TestCase):
+    def test_home_routes_supported_links(self):
+        window = MainWindow()
+        self.addCleanup(window.close)
+        for platform, url in (
+            ("YouTube", "youtu.be/abc"),
+            ("TikTok", "vm.tiktok.com/AbC123/"),
+            ("Instagram", "www.instagram.com/p/AbC_123/"),
+            ("Twitch", "clips.twitch.tv/Abc"),
+            ("SoundCloud", "soundcloud.com/artist/track"),
+        ):
+            with self.subTest(platform=platform):
+                window.home_button.click()
+                target = window.photos if platform == "Instagram" else window
+                with patch.object(target.preview, "start") as start:
+                    window.home_url.setText(url)
+                    window._submit_home()
+                    start.assert_called_once()
+                self.assertEqual(window.heading.text(), platform)
+                self.assertEqual(target.url.text(), "https://" + url)
+        window.home_button.click()
+        window.home_url.setText("example.com")
+        window._submit_home()
+        self.assertTrue(window.home_note.text())
+        self.assertIs(window.pages.currentWidget(), window.home)
+
+    def test_history_and_favorites_are_independent(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = QSettings(str(Path(folder) / "library.ini"), QSettings.Format.IniFormat)
+            library = Library(settings)
+            path = str(Path(folder) / "тест.mp4")
+            library.record(path)
+            library.record(path)
+            library.toggle(path)
+            self.assertEqual(Library(settings).history, [path])
+            library.clear()
+            restored = Library(settings)
+            self.assertEqual(restored.history, [])
+            self.assertEqual(restored.favorites, [path])
+
     def test_invalid_input_never_starts_worker(self):
         window = MainWindow()
         try:

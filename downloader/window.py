@@ -18,6 +18,8 @@ from downloader.controller import DownloadController
 from downloader.download import build_arguments, find_tools, preview_arguments, validate_url, video_platform
 from downloader.photo_tab import PhotoTab
 from downloader.photos import shortcode
+from downloader.design import STYLE, Welcome, Workspace, icon_button, link_row, media_area
+from downloader.library import Library
 from downloader.icons import sidebar_icon
 from downloader.queue import DownloadQueue
 from downloader.size_estimate import estimate_bytes, size_label
@@ -33,7 +35,7 @@ class MainWindow(QMainWindow):
     def __init__(self):
         super().__init__()
         self.setWindowTitle("Downloader")
-        self.resize(940, 630)
+        self.resize(1080, 740)
         self.setMinimumSize(780, 530)
         self._close_when_finished = False
         self.settings = QSettings("Downloader", "Downloader")
@@ -64,62 +66,130 @@ class MainWindow(QMainWindow):
         frame.setContentsMargins(0, 0, 0, 0)
         frame.setSpacing(0)
 
-        sidebar = QWidget()
-        sidebar.setObjectName("sidebar")
-        sidebar.setFixedWidth(190)
-        navigation = QVBoxLayout(sidebar)
-        navigation.setContentsMargins(16, 24, 16, 20)
-        navigation.setSpacing(8)
-        brand = QLabel("Downloader")
-        brand.setObjectName("brand")
-        navigation.addWidget(brand)
-        navigation.addSpacing(15)
-        frame.addWidget(sidebar)
-
-        pages = QStackedWidget()
-        frame.addWidget(pages, 1)
-        content = QWidget()
-        self.video_page = content
+        self.sidebar = QWidget()
+        self.sidebar.setObjectName("sidebar")
+        navigation = QVBoxLayout(self.sidebar)
+        navigation.setContentsMargins(12, 18, 12, 16)
+        navigation.setSpacing(5)
+        brand = QHBoxLayout()
+        logo = QLabel()
+        logo.setPixmap(sidebar_icon("Downloader").pixmap(32, 32))
+        self.brand = QLabel("Downloader")
+        self.brand.setObjectName("brand")
+        brand.addWidget(logo)
+        brand.addWidget(self.brand)
+        brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        navigation.addLayout(brand)
+        navigation.addSpacing(20)
+        frame.addWidget(self.sidebar)
+        self.workspace = Workspace()
+        frame.addWidget(self.workspace, 1)
+        column = QVBoxLayout(self.workspace)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(0)
+        header = QWidget()
+        header.setObjectName("header")
+        bar = QHBoxLayout(header)
+        bar.setContentsMargins(14, 10, 18, 10)
+        toggle = icon_button("panel", "Свернуть или развернуть меню")
+        toggle.setCheckable(True)
+        toggle.toggled.connect(self._collapse_menu)
+        bar.addWidget(toggle)
+        self.heading = QLabel()
+        self.heading.setObjectName("previewTitle")
+        bar.addWidget(self.heading)
+        bar.addStretch()
+        self.header_status = QLabel()
+        self.header_status.setObjectName("muted")
+        bar.addWidget(self.header_status)
+        column.addWidget(header)
+        self.pages = pages = QStackedWidget()
+        column.addWidget(pages, 1)
+        self.video_page = content = QWidget()
         pages.addWidget(content)
         self.photos = PhotoTab(self.queue, self.settings)
         pages.addWidget(self.photos)
+        self.library = Library(self.settings)
+        pages.addWidget(self.library)
+        self.home = QWidget()
+        pages.addWidget(self.home)
+        home = QVBoxLayout(self.home)
+        home.setContentsMargins(28, 24, 28, 24)
+        home.addStretch(3)
+        home.addWidget(Welcome("Downloader", "Что скачать?", "Вставьте ссылку на видео, фото, клип или трек"))
+        box = QWidget()
+        box.setObjectName("linkComposer")
+        box.setMaximumWidth(640)
+        box_layout = QVBoxLayout(box)
+        box_layout.setContentsMargins(16, 11, 11, 11)
+        self.home_url = QLineEdit()
+        self.home_url.setObjectName("linkInput")
+        self.home_url.setPlaceholderText("Вставьте ссылку")
+        self.home_url.setAccessibleName("Ссылка на медиа")
+        self.home_url.setClearButtonEnabled(True)
+        go = QPushButton()
+        go.clicked.connect(self._submit_home)
+        self.home_url.returnPressed.connect(self._submit_home)
+        box_layout.addLayout(link_row(self.home_url, go))
+        center = QHBoxLayout()
+        center.addStretch(1)
+        center.addWidget(box, 8)
+        center.addStretch(1)
+        home.addLayout(center)
+        self.home_note = QLabel()
+        self.home_note.setObjectName("muted")
+        self.home_note.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.home_url.textChanged.connect(self.home_note.clear)
+        home.addWidget(self.home_note)
+        home.addStretch(4)
 
-        group = QButtonGroup(sidebar)
-        self.platform_buttons = group
-        for index, title in enumerate(PLATFORMS):
-            button = QPushButton("Instagram · Фото" if title == "Instagram" else title)
+        self.platform_buttons = group = QButtonGroup(self.sidebar)
+        self.menu_buttons = []
+        self.sections = []
+
+        def item(title, index=None):
+            button = QPushButton()
             button.setIcon(sidebar_icon(title))
             button.setIconSize(QSize(20, 20))
-            button.setObjectName("navigation")
-            button.setCheckable(True)
-            group.addButton(button, index)
+            button.setAccessibleName(title)
+            button.setToolTip(title)
+            if index is not None:
+                button.setCheckable(True)
+                group.addButton(button, index)
+            self.menu_buttons.append(button)
             navigation.addWidget(button)
-        group.button(1).setChecked(True)
+            return button
+
+        def section(title):
+            navigation.addSpacing(12)
+            label = QLabel(title)
+            label.setObjectName("section")
+            self.sections.append(label)
+            navigation.addWidget(label)
+
+        self.home_button = item("Главная", len(PLATFORMS))
+        item("История", len(PLATFORMS) + 1)
+        item("Избранное", len(PLATFORMS) + 2)
+        section("ПЛАТФОРМЫ")
+        for title in ("YouTube", "TikTok", "Instagram", "Twitch", "SoundCloud"):
+            item(title, PLATFORMS.index(title))
         group.idClicked.connect(lambda index: self._select_platform(pages, index))
+        section("ИНСТРУМЕНТЫ")
+        item("Редактор").clicked.connect(self._open_editor)
         navigation.addStretch()
-        self.queue_status = QLabel()
-        self.queue_status.setTextFormat(Qt.TextFormat.PlainText)
-        self.queue_status.setWordWrap(True)
-        self.queue_status.setObjectName("muted")
-        navigation.addWidget(self.queue_status)
         self.clear_queue = QPushButton("Очистить очередь")
         self.clear_queue.clicked.connect(self.queue.clear)
         navigation.addWidget(self.clear_queue)
         self.queue.changed.connect(self._show_queue)
         self._show_queue()
-        settings_button = QPushButton("Настройки")
-        settings_button.setIcon(sidebar_icon("Настройки"))
-        settings_button.setIconSize(QSize(20, 20))
-        settings_button.setObjectName("navigation")
-        settings_button.clicked.connect(self._show_settings)
-        navigation.addWidget(settings_button)
-
+        item("Настройки").clicked.connect(self._show_settings)
+        self._collapse_menu(False)
+        self.photos.controller.completed.connect(self._record_photo)
         self.photos.controller.completed.connect(self._finish_close)
         self.photos.preview.completed.connect(self._finish_close)
         self.queue.attach(self.controller)
-        layout = QVBoxLayout(content)
-        layout.setContentsMargins(28, 24, 28, 24)
-        layout.setSpacing(14)
+        layout = media_area(content)
+        self.media_layout = layout
         composer = QWidget()
         self.link_composer = composer
         self._compact_link = False
@@ -130,11 +200,13 @@ class MainWindow(QMainWindow):
         self.url = QLineEdit()
         self.url.setObjectName("linkInput")
         self.url.setAccessibleName("Ссылка на видео")
-        self.url.setPlaceholderText("Вставь ссылку на видео YouTube")
+        self.url.setPlaceholderText("Вставьте ссылку на видео YouTube")
         self.url.setClearButtonEnabled(True)
         self.url.returnPressed.connect(self._start)
         self.url.textChanged.connect(self._invalidate_preview)
-        composer_layout.addWidget(self.url)
+        self.inspect_button = QPushButton()
+        self.inspect_button.clicked.connect(self._request_preview)
+        composer_layout.addLayout(link_row(self.url, self.inspect_button))
 
         self.output_modes = QWidget()
         mode_layout = QHBoxLayout(self.output_modes)
@@ -185,9 +257,6 @@ class MainWindow(QMainWindow):
         self.extra_quality.setMenu(self.extra_quality_menu)
         composer_actions.addWidget(self.extra_quality)
         composer_actions.addStretch()
-        self.inspect_button = QPushButton("Предпросмотр")
-        self.inspect_button.clicked.connect(self._request_preview)
-        composer_actions.addWidget(self.inspect_button)
         self.download_button = QPushButton("Скачать видео ↓")
         self.download_button.setObjectName("primary")
         self.download_button.clicked.connect(self._start)
@@ -206,20 +275,27 @@ class MainWindow(QMainWindow):
         card_layout = QVBoxLayout(self.preview_card)
         card_layout.setContentsMargins(18, 16, 18, 16)
         card_layout.setSpacing(10)
+        self.loading = QProgressBar()
+        self.loading.setRange(0, 0)
+        self.loading.setTextVisible(False)
+        self.loading.setStyleSheet("QProgressBar { min-height: 6px; max-height: 6px; border-radius: 3px; }")
+        self.loading.hide()
+        card_layout.addWidget(self.loading)
         self.preview_title = QLabel()
         self.preview_title.setObjectName("previewTitle")
         self.preview_title.setTextFormat(Qt.TextFormat.PlainText)
         self.preview_title.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_title.setWordWrap(True)
         self.preview_title.hide()
-        card_layout.addWidget(self.preview_title)
         self.cover = QLabel()
         self.cover.setObjectName("videoCover")
         self.cover.setFixedSize(384, 216)
         self.cover.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.cover.hide()
         card_layout.addWidget(self.cover, 0, Qt.AlignmentFlag.AlignHCenter)
+        card_layout.addWidget(self.preview_title)
         self.preview_text = QLabel()
+        self.preview_text.setObjectName("muted")
         self.preview_text.setTextFormat(Qt.TextFormat.PlainText)
         self.preview_text.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.preview_text.setWordWrap(True)
@@ -267,12 +343,36 @@ class MainWindow(QMainWindow):
         self.edit_clip.hide()
         result_actions.addWidget(self.edit_clip)
         self.result_body.addLayout(result_actions)
-        self.track_player = TrackPlayer(self.player, self.audio, self._reveal_video)
+        self.music = QMediaPlayer(self)
+        self.music_audio = QAudioOutput(self)
+        self.music.setAudioOutput(self.music_audio)
+        self.track_player = TrackPlayer(
+            self.music, self.music_audio, lambda: self._reveal_path(self.music.source().toLocalFile())
+        )
+        self.music.errorOccurred.connect(lambda _, message: self.track_player.show_error(message))
+        self.mini = QWidget()
+        self.mini.setObjectName("libraryRow")
+        mini_layout = QHBoxLayout(self.mini)
+        self.mini_play = QPushButton("▶")
+        self.mini_play.clicked.connect(self.track_player.play.click)
+        mini_layout.addWidget(self.mini_play)
+        self.mini_title = QLabel()
+        self.mini_title.setTextFormat(Qt.TextFormat.PlainText)
+        self.mini_title.setMinimumWidth(0)
+        mini_layout.addWidget(self.mini_title, 1)
+        close_track = QPushButton("×")
+        close_track.setAccessibleName("Закрыть мини-плеер")
+        close_track.clicked.connect(self.music.stop)
+        mini_layout.addWidget(close_track)
+        self.mini.hide()
+        column.addWidget(self.mini)
+        self.music.playbackStateChanged.connect(self._sync_music)
+        self.pages.currentChanged.connect(self._sync_music)
         self.track_player.hide()
         result_layout.addWidget(self.track_player, 1, Qt.AlignmentFlag.AlignCenter)
         layout.addWidget(self.result, 1)
         self.result.hide()
-        self.result_spacer = QWidget()
+        self.result_spacer = Welcome("YouTube", "YouTube", "Вставьте ссылку в поле ниже")
         layout.addWidget(self.result_spacer, 1)
 
         self.activity = QWidget()
@@ -293,7 +393,7 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar()
         self.progress.setValue(0)
         activity_layout.addWidget(self.progress)
-        self.status = QLabel("Вставь ссылку и выбери, куда сохранить файл.")
+        self.status = QLabel("Вставьте ссылку и выбери, куда сохранить файл.")
         self.status.setTextFormat(Qt.TextFormat.PlainText)
         self.status.setWordWrap(True)
         activity_layout.addWidget(self.status)
@@ -305,81 +405,80 @@ class MainWindow(QMainWindow):
         activity_layout.addWidget(self.logs)
         layout.addWidget(self.activity)
         self.activity.hide()
-        layout.addWidget(composer)
-        self.setStyleSheet("""
-            QWidget#shell { background: #191b22; }
-            QWidget#sidebar { background: #22252f; border-right: 1px solid #343844; }
-            QWidget#previewCard { background: #22252f; border: 1px solid #414655; border-radius: 12px; }
-            QWidget#linkComposer { background: #242733; border: 1px solid #45495c; border-radius: 16px; }
-            QLabel { color: #eef0f7; font-size: 13px; }
-            QLabel#brand { color: #c1b6ff; font-size: 18px; font-weight: 700; }
-            QCheckBox { color: #eef0f7; }
-            QLabel#previewTitle { font-size: 19px; font-weight: 650; }
-            QLabel#heading { font-size: 26px; font-weight: 600; }
-            QLabel#muted { color: #a7adbd; }
-            QLineEdit, QComboBox, QPlainTextEdit {
-                background: #22252f; color: #eef0f7; border: 1px solid #414655;
-                border-radius: 8px; padding: 8px; selection-background-color: #51488b;
-            }
-            QComboBox QAbstractItemView { background: #272a35; color: #eef0f7; }
-            QLineEdit:focus, QComboBox:focus { border-color: #a499f3; }
-            QLineEdit#linkInput {
-                background: transparent; border: 0; padding: 6px 4px;
-                min-height: 34px; font-size: 15px;
-            }
-            QPushButton {
-                color: #eef0f7; background: #303443; border: 1px solid #414655;
-                border-radius: 8px; padding: 9px 14px;
-            }
-            QDialog#settingsDialog { background: #191b22; }
-            QMenu { background: #272a35; color: #eef0f7; }
-            QMenu::item:selected { background: #494064; }
-            QPushButton:hover { background: #3a4053; }
-            QPushButton:disabled { color: #999eac; background: #282b35; }
-            QPushButton#navigation { text-align: left; background: transparent; border: 0; }
-            QPushButton#navigation:hover { background: #303443; }
-            QPushButton#navigation:checked { background: #3f385d; color: #eee8ff; }
-            QPushButton#qualityOption { background: #22252f; padding: 6px 10px; }
-            QPushButton#qualityOption:hover { border-color: #a499f3; }
-            QPushButton#qualityOption:checked { background: #494064; color: #f0e9ff; border-color: #a499f3; }
-            QPushButton#primary { background: #b8a8ff; color: #201a36; font-weight: 700; }
-            QPushButton#primary:hover { background: #d0c4ff; }
-            QPushButton#primary:disabled { background: #555065; color: #eeebf7; }
-            QProgressBar {
-                background: #252834; color: #ffffff; border: 1px solid #414655;
-                border-radius: 6px; min-height: 18px; text-align: center;
-            }
-            QProgressBar::chunk { background: #6558a8; border-radius: 5px; }
-            QPlainTextEdit { font-family: monospace; font-size: 12px; }
-        """)
+        content.layout().addWidget(composer)
+        self.setStyleSheet(STYLE)
+        self.link_actions.hide()
         self._style_video_page(portrait=False)
         self.link_timer = QTimer(self)
         self.link_timer.setSingleShot(True)
         self.link_timer.setInterval(350)
         self.link_timer.timeout.connect(self._preview_edited_link)
-        for field in (self.url, self.photos.url):
+        for field in (self.url, self.photos.url, self.home_url):
             field.textEdited.connect(lambda text, editor=field: self._schedule_link_preview(editor, text))
             field.returnPressed.connect(self.link_timer.stop)
         self.inspect_button.clicked.connect(self.link_timer.stop)
         self.photos.inspect_button.clicked.connect(self.link_timer.stop)
-        self.url.setFocus()
+        self.home_button.click()
+
+    def _collapse_menu(self, collapsed):
+        self.sidebar.setFixedWidth(68 if collapsed else 208)
+        self.brand.setVisible(not collapsed)
+        for label in self.sections:
+            label.setVisible(not collapsed)
+        for button in self.menu_buttons:
+            button.setText("" if collapsed else "  " + button.accessibleName())
+            button.setObjectName("utility" if collapsed else "navigation")
+            button.style().unpolish(button)
+            button.style().polish(button)
+        self.clear_queue.setText("×" if collapsed else "Очистить очередь")
+        self.clear_queue.setToolTip("Очистить очередь")
+        self._show_queue()
+
+    def _record_photo(self, outcome, message):
+        if outcome == "success":
+            self.library.record(message)
+
+    def _open_editor(self):
+        path, _ = QFileDialog.getOpenFileName(self, "Выберите видео", "", "Видео (*.mp4 *.mov *.mkv *.webm)")
+        if path:
+            self._edit_file(path)
+
+    def _submit_home(self):
+        self.link_timer.stop()
+        self.home_note.setText("Проверьте ссылку и выберите поддерживаемую платформу.")
+        self._edited_link = (self.home_url, self.home_url.text(), self.platform_buttons.checkedId())
+        self._preview_edited_link()
 
     def _select_platform(self, pages: QStackedWidget, index: int) -> None:
-        platform = PLATFORMS[index]
+        platform = (PLATFORMS + ("Главная", "История", "Избранное"))[index]
+        self.heading.setText(platform)
+        self.workspace.set_accent(platform)
+        self.player.pause()
+        if platform == "Главная":
+            pages.setCurrentWidget(self.home)
+            self.home_url.setFocus()
+            return
+        if platform in ("История", "Избранное"):
+            self.library.refresh(platform == "Избранное")
+            pages.setCurrentWidget(self.library)
+            return
         if platform == "Instagram":
-            self.player.pause()
             pages.setCurrentWidget(self.photos)
             return
         pages.setCurrentIndex(0)
+        if platform != self._video_platform:
+            self.url.clear()
         self._video_platform = platform
         self._invalidate_preview()
         self._style_video_page(platform == "TikTok")
         media = {"Twitch": "клип", "SoundCloud": "трек"}.get(platform, "видео")
-        self.url.setPlaceholderText(f"Вставь ссылку на {media} {platform}")
+        self.url.setPlaceholderText(f"Вставьте ссылку на {media} {platform}")
         self._clear_result()
         if not self.controller.running:
             self.activity.hide()
             self._show_result()
+        else:
+            self.result_spacer.hide()
 
     def _style_video_page(self, portrait: bool) -> None:
         self.preview_card.setFixedWidth(252 if portrait else 420)
@@ -390,51 +489,8 @@ class MainWindow(QMainWindow):
         self.result_actions.setDirection(direction.TopToBottom if portrait else direction.LeftToRight)
         self.result.setMaximumWidth(430 if portrait else 16777215)
         alignment = Qt.AlignmentFlag.AlignHCenter if portrait else Qt.Alignment()
-        self.video_page.layout().setAlignment(self.result, alignment)
-        self.video_page.setObjectName("shortVideoPage" if portrait else "youtubePage")
-        self.video_page.setStyleSheet("""
-            QWidget#shortVideoPage { background: #101117; }
-            QWidget#previewCard, QWidget#linkComposer {
-                background: #191b24; border: 1px solid #3b4651; border-radius: 16px;
-            }
-            QLabel#videoCover { background: #0b0c11; border-radius: 10px; }
-            QLabel#previewTitle, QWidget#videoResult QLabel { color: #f5f7fa; }
-            QPushButton#primary {
-                background: #65ddd0; color: #102324; border: 1px solid #65ddd0;
-            }
-            QPushButton#primary:hover { background: #a0f1e8; }
-            QPushButton#qualityOption:checked {
-                background: #203d41; color: #a0f1e8; border-color: #52b7ae;
-            }
-            QProgressBar::chunk { background: #248b86; }
-        """ if portrait else """
-            QWidget#youtubePage { background: #171719; }
-            QWidget#previewCard, QWidget#linkComposer {
-                background: #222224; border: 1px solid #424247; border-radius: 14px;
-            }
-            QLabel#videoCover { background: #101012; border-radius: 8px; }
-            QLabel#previewTitle, QWidget#videoResult QLabel { color: #fafafa; }
-            QPushButton#primary {
-                background: #e33745; color: white; border: 1px solid #e33745;
-            }
-            QPushButton#primary:hover { background: #bd2835; }
-            QPushButton#qualityOption:checked {
-                background: #4a282f; color: #ffd6da; border-color: #e36772;
-            }
-            QProgressBar::chunk { background: #bc303c; }
-        """)
-        if self._video_platform == "Twitch":
-            self.video_page.setStyleSheet("""
-                QWidget#youtubePage { background: #17141e; }
-                QWidget#previewCard, QWidget#linkComposer {
-                    background: #241e31; border: 1px solid #554268; border-radius: 14px;
-                }
-                QPushButton#primary { background: #9e6aff; color: #160c28; }
-                QPushButton#primary:hover { background: #bc97ff; }
-                QPushButton#qualityOption:checked { background: #4a3167; border-color: #9e6aff; }
-                QProgressBar::chunk { background: #8650e5; }
-            """)
-
+        self.media_layout.setAlignment(self.result, alignment)
+        self.result_spacer.set_title(self._video_platform, self._video_platform)
 
     def _schedule_link_preview(self, field: QLineEdit, text: str) -> None:
         self._edited_link = (field, text, self.platform_buttons.checkedId())
@@ -459,6 +515,9 @@ class MainWindow(QMainWindow):
             platform = PLATFORMS.index("Instagram")
             field, preview, request = self.photos.url, self.photos.preview, self.photos._request_preview
 
+        if edited_field is self.home_url:
+            self.home_url.clear()
+            self.home_note.clear()
         if original_platform != platform:
             self.platform_buttons.button(platform).click()
         field.setText(url)
@@ -530,11 +589,24 @@ class MainWindow(QMainWindow):
         if folder:
             editor.setText(folder)
 
+    def _sync_music(self, *_):
+        state = self.music.playbackState()
+        playing = state == QMediaPlayer.PlaybackState.PlayingState
+        if playing:
+            self.player.pause()
+        self.mini_play.setText("Ⅱ" if playing else "▶")
+        self.mini_play.setAccessibleName("Пауза" if playing else "Воспроизвести")
+        self.mini_title.setText(self.track_player.title.text())
+        full_player = (self.pages.currentWidget() is self.video_page
+                       and not self.result.isHidden() and not self.track_player.isHidden())
+        self.mini.setVisible(state != QMediaPlayer.PlaybackState.StoppedState and not full_player)
+
     def _clear_result(self) -> None:
         self.result.hide()
         self.result_spacer.show()
         self.player.stop()
         self.player.setSource(QUrl())
+        self._sync_music()
 
     def _show_result(self) -> None:
         path = self._session_videos.get(self._video_platform)
@@ -542,8 +614,10 @@ class MainWindow(QMainWindow):
             track = self._video_platform == "SoundCloud"
             self.standard_result.setVisible(not track)
             self.track_player.setVisible(track)
-            if track:
+            source = QUrl.fromLocalFile(path)
+            if track and source != self.music.source():
                 self.track_player.load(Path(path))
+                self.music.setSource(source)
             self.result_title.setText(Path(path).name)
             is_video = Path(path).suffix.lower() != ".mp3"
             self.video.setVisible(is_video)
@@ -551,13 +625,14 @@ class MainWindow(QMainWindow):
             self.play_button.setEnabled(True)
             self.result_spacer.hide()
             self.result.show()
-            self.player.setSource(QUrl.fromLocalFile(path))
+            if not track:
+                self.player.setSource(source)
+            self._sync_music()
             if self._preview_key is None and not self.link_timer.isActive():
                 self._compact_link = True
                 self._set_link_expanded(False)
 
     def _set_link_expanded(self, expanded: bool) -> None:
-        self.link_actions.setVisible(expanded)
         margin = 12 if expanded else 4
         self.link_composer.layout().setContentsMargins(14, margin, 14, margin)
 
@@ -574,12 +649,19 @@ class MainWindow(QMainWindow):
         return super().eventFilter(watched, event)
 
     def _edit_current_clip(self) -> None:
-        source = self.player.source().toLocalFile()
+        self._edit_file(self.player.source().toLocalFile())
+
+    def _edit_file(self, source):
         ffmpeg = find_tools()["ffmpeg"]
-        if not source or not ffmpeg or not Path(source).is_file():
+        if not ffmpeg:
+            self.header_status.setText("Для редактирования нужен FFmpeg")
+            return
+        if not source or not Path(source).is_file():
             return
         self.player.pause()
+        self.music.pause()
         editor = ClipEditor(Path(source), ffmpeg, self)
+        editor.setWindowState(Qt.WindowState.WindowFullScreen)
         editor.exec()
         editor.deleteLater()
 
@@ -587,10 +669,14 @@ class MainWindow(QMainWindow):
         if self.player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
             self.player.pause()
         else:
+            self.music.pause()
             self.player.play()
 
     def _reveal_video(self) -> None:
-        source = self.player.source().toLocalFile()
+        self._reveal_path(self.player.source().toLocalFile())
+
+    @staticmethod
+    def _reveal_path(source):
         if not source:
             return
         path = Path(source)
@@ -607,16 +693,13 @@ class MainWindow(QMainWindow):
 
     def _playback_error(self, error: QMediaPlayer.Error, message: str) -> None:
         if error != QMediaPlayer.Error.NoError:
-            if self._video_platform == "SoundCloud":
-                self.track_player.show_error(message)
             self.play_button.setEnabled(False)
             self.result_title.setText("Открой видео в системном плеере: " + message)
 
     def _show_queue(self) -> None:
         count = len(self.queue.pending)
         active = self.queue.active
-        self.queue_status.setVisible(bool(active or count))
-        self.queue_status.setText(f"Скачивается: {active[0]}\nВ очереди: {count}" if active else f"В очереди: {count}")
+        self.header_status.setText(f"Загрузка · {active[0]}    Очередь · {count}" if active else "")
         self.clear_queue.setVisible(count > 0)
         if hasattr(self, "download_button"):
             self._update_output_mode()
@@ -626,7 +709,7 @@ class MainWindow(QMainWindow):
 
     def _update_output_mode(self) -> None:
         audio_only = self._audio_only()
-        self.format_buttons.setVisible(not audio_only)
+        self.format_buttons.setVisible(bool(self._preview_data) and not audio_only)
         self.orientations.setVisible(not audio_only and self._twitch_orientation() is not None)
         self.extra_quality.setVisible(not audio_only and bool(self._preview_data) and
                                       bool(self.extra_quality_menu.actions()))
@@ -675,7 +758,9 @@ class MainWindow(QMainWindow):
         self._set_link_expanded(True)
         self._preview_key = None
         self._preview_data = None
+        self.link_actions.hide()
         self.preview_card.hide()
+        self.loading.hide()
         self.preview_title.hide()
         self.cover.hide()
         self.cover.clear()
@@ -684,7 +769,7 @@ class MainWindow(QMainWindow):
         self.output_options.button(0).setChecked(True)
         self._reset_quality()
         self._update_output_mode()
-        self.result_spacer.setVisible(self.result.isHidden())
+        self.result_spacer.setVisible(self.result.isHidden() and self.activity.isHidden())
         self.preview.cancel()
 
     def _reset_quality(self) -> None:
@@ -736,16 +821,20 @@ class MainWindow(QMainWindow):
         try:
             url = self._video_url()
         except ValueError as exc:
+            self.result_spacer.hide()
             self.preview_text.show()
             self.preview_text.setText(str(exc))
             self.preview_card.show()
             return
         self._invalidate_preview()
         self._clear_result()
+        if not self.controller.running:
+            self.activity.hide()
         self.result_spacer.hide()
         self._preview_key = url
         self.preview_text.show()
-        self.preview_text.setText("Получаем информацию о видео…")
+        self.loading.show()
+        self.preview_text.setText("Получаем информацию…")
         self.preview_card.show()
         self.inspect_button.setEnabled(False)
         self.preview_timeout.start()
@@ -805,6 +894,7 @@ class MainWindow(QMainWindow):
         def ready():
             if current():
                 self.output_modes.setVisible(self._video_platform != "SoundCloud")
+                self.link_actions.show()
                 self.download_button.show()
 
         def show_cover(pixmap):
@@ -840,6 +930,7 @@ class MainWindow(QMainWindow):
         self._update_output_mode()
 
     def _preview_finished(self, outcome, message):
+        self.loading.hide()
         self.preview_timeout.stop()
         self.inspect_button.setEnabled(True)
         if outcome != "success" and self._preview_key is not None:
@@ -867,6 +958,7 @@ class MainWindow(QMainWindow):
             with tempfile.TemporaryFile(dir=folder):
                 pass  # Verify write access before starting a network request.
         except (ValueError, OSError) as exc:
+            self.result_spacer.hide()
             self.preview_text.show()
             self.preview_text.setText(str(exc))
             self.preview_card.show()
@@ -882,6 +974,7 @@ class MainWindow(QMainWindow):
         self._set_link_expanded(True)
         self._clear_result()
         self._download_platform = platform
+        self.result_spacer.hide()
         self.activity.show()
         for widget in (self.video_title, self.progress, self.status, self.logs, self.cancel_button):
             widget.show()
@@ -937,8 +1030,11 @@ class MainWindow(QMainWindow):
         self._set_busy(False)
         if outcome == "success":
             self.activity.hide()
+            self.library.record(message)
             self._session_videos[self._download_platform] = message
-            self._show_result()
+            if self._preview_key is None:
+                self._show_result()
+                self.result_spacer.setVisible(self.result.isHidden())
         else:
             self._show_error(message)
             if outcome == "error" and self.logs.toPlainText():
