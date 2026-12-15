@@ -6,6 +6,7 @@ from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QScrollArea, QVBoxLayout, QWidget
 
+from downloader.phone import PhoneDialog
 from downloader.design import icon_button, Welcome
 
 
@@ -63,6 +64,10 @@ class Library(QScrollArea):
             line.addWidget(heart)
             open_file = QPushButton("Открыть")
             if Path(path).is_file():
+                share = QPushButton("На телефон")
+                share.setToolTip("Показать QR-код для скачивания по Wi-Fi")
+                share.clicked.connect(lambda _, item=path: self.share(item))
+                line.addWidget(share)
                 open_file.clicked.connect(lambda _, item=path: QDesktopServices.openUrl(QUrl.fromLocalFile(item)))
             else:
                 open_file.setText("Файл не найден")
@@ -77,6 +82,14 @@ class Library(QScrollArea):
                 layout.addWidget(clear, 0, Qt.AlignmentFlag.AlignRight)
         self.setWidget(body)
         body.setAutoFillBackground(False)
+
+    def share(self, path):
+        dialog = PhoneDialog(self, path)
+        try:
+            dialog.exec()
+        finally:
+            dialog.stop()
+            dialog.deleteLater()
 
     def clear(self):
         self.history.clear()

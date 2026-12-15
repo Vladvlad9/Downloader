@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import ssl
 import subprocess
@@ -122,9 +123,15 @@ def main():
         work = Path(directory)
         tools = work / "tools"
         prepare_tools(target, cache, tools)
+        version = os.environ.get("DOWNLOADER_VERSION") or "0.1.0"
+        if not re.fullmatch(r"v?\d+\.\d+\.\d+", version):
+            raise SystemExit("DOWNLOADER_VERSION must be vX.Y.Z")
+        version_file = work / "version.txt"
+        version_file.write_text(version.lstrip("v"), encoding="ascii")
         command = [
             sys.executable, "-m", "PyInstaller", "--noconfirm", "--onedir", "--name", "Downloader",
             "--distpath", str(DIST), "--workpath", str(work / "pyinstaller"), "--specpath", str(work),
+            "--add-data", f"{version_file}:.",
             "--collect-all", "yt_dlp", "--collect-all", "yt_dlp_ejs", "--collect-all", "curl_cffi",
             "--copy-metadata", "yt-dlp", "--copy-metadata", "yt-dlp-ejs",
             "--add-data", f"{tools / 'FFmpeg-LICENSE.txt'}:licenses",

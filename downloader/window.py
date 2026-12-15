@@ -9,16 +9,19 @@ from PySide6.QtGui import QCloseEvent, QDesktopServices
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import (
-    QBoxLayout, QButtonGroup, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
-    QMainWindow, QMenu, QPlainTextEdit, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
+    QBoxLayout, QButtonGroup, QCheckBox, QDialog, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
+    QMainWindow, QMenu, QScrollArea, QPlainTextEdit, QProgressBar, QPushButton, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from downloader.clip_editor import ClipEditor
 from downloader.controller import DownloadController
 from downloader.download import build_arguments, find_tools, preview_arguments, validate_url, video_platform
+from downloader.enhance_tab import EnhanceTab
 from downloader.photo_tab import PhotoTab
 from downloader.photos import shortcode
-from downloader.design import STYLE, Welcome, Workspace, icon_button, link_row, media_area
+from downloader.design import DEFAULT_THEME, THEMES, Welcome, Workspace, icon_button, link_row, media_area
+from downloader.island import DownloadIsland
+from downloader.releases import FROZEN, Updates
 from downloader.library import Library
 from downloader.icons import sidebar_icon
 from downloader.queue import DownloadQueue
@@ -68,19 +71,28 @@ class MainWindow(QMainWindow):
 
         self.sidebar = QWidget()
         self.sidebar.setObjectName("sidebar")
-        navigation = QVBoxLayout(self.sidebar)
-        navigation.setContentsMargins(12, 18, 12, 16)
-        navigation.setSpacing(5)
+        outer = QVBoxLayout(self.sidebar)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        nav_body = QWidget()
+        scroll.setWidget(nav_body)
+        nav_body.setAutoFillBackground(False)
+        outer.addWidget(scroll)
+        navigation = QVBoxLayout(nav_body)
+        navigation.setContentsMargins(10, 14, 10, 8)
+        navigation.setSpacing(2)
         brand = QHBoxLayout()
-        logo = QLabel()
-        logo.setPixmap(sidebar_icon("Downloader").pixmap(32, 32))
+        self.logo = QLabel()
         self.brand = QLabel("Downloader")
         self.brand.setObjectName("brand")
-        brand.addWidget(logo)
+        brand.addWidget(self.logo)
         brand.addWidget(self.brand)
         brand.setAlignment(Qt.AlignmentFlag.AlignCenter)
         navigation.addLayout(brand)
-        navigation.addSpacing(20)
+        navigation.addSpacing(10)
         frame.addWidget(self.sidebar)
         self.workspace = Workspace()
         frame.addWidget(self.workspace, 1)
@@ -102,6 +114,18 @@ class MainWindow(QMainWindow):
         self.header_status = QLabel()
         self.header_status.setObjectName("muted")
         bar.addWidget(self.header_status)
+        self.release_button = QPushButton()
+        self.release_button.hide()
+        self.release_button.clicked.connect(self._show_settings)
+        bar.addWidget(self.release_button)
+        self.updates = Updates(self, self._update_busy)
+        self.updates.hide()
+        self.updates.available.connect(self._release_available)
+        self.updates.exit_requested.connect(self._restart)
+        self.updates.idle.connect(self._finish_close)
+        if ("--check-build" not in sys.argv
+                and self.settings.value("check_releases", FROZEN, type=bool)):
+            QTimer.singleShot(0, self.updates.execute)
         column.addWidget(header)
         self.pages = pages = QStackedWidget()
         column.addWidget(pages, 1)
@@ -109,14 +133,25 @@ class MainWindow(QMainWindow):
         pages.addWidget(content)
         self.photos = PhotoTab(self.queue, self.settings)
         pages.addWidget(self.photos)
+        self.island = DownloadIsland(self.queue, (self.controller, self.photos.controller), header)
+        bar.insertWidget(3, self.island)
+        bar.insertStretch(4)
         self.library = Library(self.settings)
         pages.addWidget(self.library)
+        self.photo_tools = {}
+        for name in ("AI Улучшение", "Удаление фона", "Конвертер", "Фоторедактор"):
+            tool = EnhanceTab(self.settings, self._show_settings, name)
+            tool.saved.connect(self.library.record)
+            pages.addWidget(tool)
+            self.photo_tools[name] = tool
+        self.enhance = self.photo_tools["AI Улучшение"]
         self.home = QWidget()
         pages.addWidget(self.home)
         home = QVBoxLayout(self.home)
         home.setContentsMargins(28, 24, 28, 24)
         home.addStretch(3)
-        home.addWidget(Welcome("Downloader", "Что скачать?", "Вставьте ссылку на видео, фото, клип или трек"))
+        self.welcome = Welcome("Downloader", "Что скачать?", "Вставьте ссылку на видео, фото, клип или трек")
+        home.addWidget(self.welcome)
         box = QWidget()
         box.setObjectName("linkComposer")
         box.setMaximumWidth(640)
@@ -175,14 +210,21 @@ class MainWindow(QMainWindow):
             item(title, PLATFORMS.index(title))
         group.idClicked.connect(lambda index: self._select_platform(pages, index))
         section("ИНСТРУМЕНТЫ")
-        item("Редактор").clicked.connect(self._open_editor)
+        item("Видеоредактор").clicked.connect(self._open_editor)
+        for index, name in enumerate(self.photo_tools, len(PLATFORMS) + 3):
+            item(name, index)
         navigation.addStretch()
         self.clear_queue = QPushButton("Очистить очередь")
         self.clear_queue.clicked.connect(self.queue.clear)
         navigation.addWidget(self.clear_queue)
         self.queue.changed.connect(self._show_queue)
         self._show_queue()
-        item("Настройки").clicked.connect(self._show_settings)
+        self.settings_button = settings_button = item("Настройки")
+        settings_button.clicked.connect(self._show_settings)
+        footer = QHBoxLayout()
+        footer.setContentsMargins(10, 4, 10, 10)
+        footer.addWidget(settings_button)
+        outer.addLayout(footer)
         self._collapse_menu(False)
         self.photos.controller.completed.connect(self._record_photo)
         self.photos.controller.completed.connect(self._finish_close)
@@ -406,7 +448,7 @@ class MainWindow(QMainWindow):
         layout.addWidget(self.activity)
         self.activity.hide()
         content.layout().addWidget(composer)
-        self.setStyleSheet(STYLE)
+        self._apply_theme(self.settings.value("appearance/theme", DEFAULT_THEME, type=str))
         self.link_actions.hide()
         self._style_video_page(portrait=False)
         self.link_timer = QTimer(self)
@@ -450,10 +492,13 @@ class MainWindow(QMainWindow):
         self._preview_edited_link()
 
     def _select_platform(self, pages: QStackedWidget, index: int) -> None:
-        platform = (PLATFORMS + ("Главная", "История", "Избранное"))[index]
+        platform = (PLATFORMS + ("Главная", "История", "Избранное", *self.photo_tools))[index]
         self.heading.setText(platform)
         self.workspace.set_accent(platform)
         self.player.pause()
+        if platform in self.photo_tools:
+            pages.setCurrentWidget(self.photo_tools[platform])
+            return
         if platform == "Главная":
             pages.setCurrentWidget(self.home)
             self.home_url.setFocus()
@@ -532,12 +577,59 @@ class MainWindow(QMainWindow):
 
             preview.completed.connect(preview_latest, Qt.ConnectionType.SingleShotConnection)
 
+    def _update_busy(self):
+        return bool(self._workers_running() or self.queue.active or self.queue.pending
+                    or any(tool.busy for tool in self.photo_tools.values()))
+
+    def _release_available(self, tag):
+        self.release_button.setText(f"↑ {tag}")
+        self.release_button.show()
+
+    def _restart(self):
+        self.settings_dialog.reject()
+        QTimer.singleShot(0, self.close)
+
+    def _apply_theme(self, name):
+        self.theme_name = name if name in THEMES else DEFAULT_THEME
+        theme = THEMES[self.theme_name]
+        self.setStyleSheet(theme.stylesheet())
+        colors = (theme.light, theme.deep)
+        icon = sidebar_icon("Downloader", gradient=colors)
+        self.logo.setPixmap(icon.pixmap(32, 32))
+        self.welcome.mark.setPixmap(icon.pixmap(64, 64))
+        self.settings_button.setIcon(sidebar_icon("Настройки", gradient=colors))
+        self.workspace.theme_accent = theme.accent
+        self.workspace.set_accent(self.heading.text())
+        self.island.meter.setStyleSheet(f"QProgressBar::chunk {{ background: {theme.light}; }}")
+        for tool in self.photo_tools.values():
+            tool.compare.accent = theme.accent
+            tool.compare.update()
+
     def _show_settings(self) -> None:
         dialog = QDialog(self)
+        self.settings_dialog = dialog
         dialog.setObjectName("settingsDialog")
         dialog.setWindowTitle("Настройки")
         dialog.setMinimumWidth(520)
         form = QFormLayout(dialog)
+        previous_theme = self.theme_name
+        choices = QButtonGroup(dialog)
+        themes = QHBoxLayout()
+        for name, theme in THEMES.items():
+            choice = QPushButton(name)
+            choice.setIcon(sidebar_icon("Downloader", gradient=(theme.light, theme.deep)))
+            choice.setObjectName("qualityOption")
+            choice.setCheckable(True)
+            choice.setChecked(name == previous_theme)
+            choices.addButton(choice)
+            themes.addWidget(choice)
+        choices.buttonClicked.connect(lambda button: self._apply_theme(button.text()))
+        form.addRow("Тема", themes)
+        form.addRow("Приложение", self.updates)
+        self.updates.show()
+        auto_check = QCheckBox("Проверять GitHub Releases при запуске")
+        auto_check.setChecked(self.settings.value("check_releases", FROZEN, type=bool))
+        form.addRow(auto_check)
         folders = {}
         for label, key, default in (
             ("Папка для видео", "video_folder", self.default_video_folder),
@@ -552,6 +644,19 @@ class MainWindow(QMainWindow):
             row.addWidget(browse)
             form.addRow(label, row)
 
+        public_key = QLineEdit(self.settings.value("ilove_public_key", "", type=str))
+        public_key.setPlaceholderText("Public Key проекта iLoveAPI")
+        public_key.setEchoMode(QLineEdit.EchoMode.Password)
+        public_key.setClearButtonEnabled(True)
+        projects = QPushButton("Получить ключ")
+        projects.clicked.connect(lambda: QDesktopServices.openUrl(QUrl("https://www.iloveapi.com/user/projects")))
+        key_row = QHBoxLayout()
+        key_row.addWidget(public_key, 1)
+        key_row.addWidget(projects)
+        form.addRow("AI Улучшение", key_row)
+        hint = QLabel("Только Public Key. Ключ хранится в локальных настройках.")
+        hint.setObjectName("muted")
+        form.addRow(hint)
         version_label = QLabel(engine_version())
         update_button = QPushButton("Обновление…")
         update_row = QHBoxLayout()
@@ -577,12 +682,35 @@ class MainWindow(QMainWindow):
         update_button.clicked.connect(open_updater)
         save = QPushButton("Сохранить")
         save.setObjectName("primary")
-        save.clicked.connect(dialog.accept)
-        form.addRow(save)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            for key, (path, default) in folders.items():
-                self.settings.setValue(key, path.text().strip() or default)
+        def validate_key():
+            if public_key.text().strip().lower().startswith("secret"):
+                hint.setText("Введите Public Key. Secret Key здесь не используется.")
+                public_key.clear()
+                return
+            dialog.accept()
 
+        save.clicked.connect(validate_key)
+        cancel = QPushButton("Отмена")
+        cancel.clicked.connect(dialog.reject)
+        actions = QHBoxLayout()
+        actions.addWidget(cancel)
+        actions.addWidget(save, 1)
+        form.addRow(actions)
+        accepted = dialog.exec() == QDialog.DialogCode.Accepted
+        self.updates.hide()
+        self.updates.setParent(self)
+        dialog.deleteLater()
+        if not accepted:
+            self._apply_theme(previous_theme)
+            return
+        self.settings.setValue("appearance/theme", self.theme_name)
+        self.settings.setValue("check_releases", auto_check.isChecked())
+        self.settings.setValue("ilove_public_key", public_key.text().strip())
+        for tool in self.photo_tools.values():
+            if tool.isVisible():
+                tool.refresh_balance()
+        for key, (path, default) in folders.items():
+            self.settings.setValue(key, path.text().strip() or default)
     @staticmethod
     def _pick_setting_folder(dialog: QDialog, editor: QLineEdit) -> None:
         folder = QFileDialog.getExistingDirectory(dialog, "Папка для загрузок", editor.text())
@@ -698,8 +826,7 @@ class MainWindow(QMainWindow):
 
     def _show_queue(self) -> None:
         count = len(self.queue.pending)
-        active = self.queue.active
-        self.header_status.setText(f"Загрузка · {active[0]}    Очередь · {count}" if active else "")
+        self.header_status.clear()
         self.clear_queue.setVisible(count > 0)
         if hasattr(self, "download_button"):
             self._update_output_mode()
@@ -1047,12 +1174,17 @@ class MainWindow(QMainWindow):
         ))
 
     def _finish_close(self) -> None:
-        if self._close_when_finished and not self._workers_running():
+        if self._close_when_finished and not self.updates.worker and not self._workers_running():
             self.close()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         self.link_timer.stop()
-        if self._workers_running():
+        for tool in self.photo_tools.values():
+            tool.job.cancel()
+            tool.credits.cancel()
+        if self.updates.worker:
+            self.updates.worker.requestInterruption()
+        if self._workers_running() or self.updates.worker:
             self._close_when_finished = True
             event.ignore()
             self.queue.stop()
@@ -1060,4 +1192,5 @@ class MainWindow(QMainWindow):
             self.photos.preview.cancel()
         else:
             self.queue.stop()
+            self.updates.discard()
             event.accept()

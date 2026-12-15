@@ -103,6 +103,30 @@ and exporting edits. Without it, you can still save a video if the source
 supplies a suitable format that already contains both tracks. For PyCharm,
 select the interpreter from `.venv` and run `main.py`.
 
+## Transfer to a phone
+
+In **History** or **Favorites**, click **На телефон** next to a file. Connect
+both devices to the same trusted Wi-Fi and scan the QR code. If there are several
+network adapters, select the local one. The temporary HTTP link gives access to
+that file to anyone who has the link, without encryption. Keep the dialog open
+until the transfer completes. Closing it or reaching five minutes stops sharing.
+Guest networks may block connections between devices.
+
+The floating progress panel shows the current download across tabs, including
+speed where available, pending jobs and a cancel button.
+
+## Application updates
+
+Packaged builds check the latest public GitHub release at startup. Change this
+in **Settings** or click **Проверить** to check manually. Download the update
+and choose **Установить и перезапустить** after active jobs finish. The app
+checks GitHub's SHA-256 digest and the embedded version before replacing the
+bundle. The previous installation remains in a sibling
+`.downloader-update-*/previous` folder. This requires a writable installation
+directory. On Windows, keep the executable and `_internal` together in a
+dedicated `Downloader` directory. When running from source or when there is no
+verified archive, the update action opens the release page.
+
 ## Build release archives
 
 Run the build on the target operating system. The script downloads and verifies
@@ -121,11 +145,16 @@ offline smoke test of the window, download worker, and MP3 conversion.
 .\.venv\Scripts\python.exe packaging\build.py
 ```
 
+Set `DOWNLOADER_VERSION` to the intended release tag (e.g. `v0.2.0`) before
+building locally. The default development version is `0.1.0`.
 Local archives go to `dist/`. To build both platforms from GitHub, open
 [Actions](https://github.com/Vladvlad9/Downloader/actions), select **Build
-Downloader**, and run the workflow for the desired branch. Download the build
+Downloader**, and run the workflow with the target version. A push of a
+`vX.Y.Z` tag also triggers a build with that version. Download the build
 from the completed run's **Artifacts** section, then attach the platform ZIP to
-the release as a binary asset.
+the matching public release as a binary asset. Extract the Actions wrapper first.
+Keep the names `Downloader-macOS-arm64.zip` and `Downloader-Windows-x64.zip`.
+The workflow builds artifacts only. Publishing remains a separate step.
 
 ## Troubleshooting
 

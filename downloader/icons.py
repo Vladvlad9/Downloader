@@ -36,7 +36,11 @@ for name, path in {
     "Главная": "M3 10L12 3 21 10V21H15V14H9V21H3Z",
     "История": "M3 10A9 9 0 1 1 4 17M3 4V10H9M12 7V12L16 14",
     "Избранное": "M12 21L3 12C-2 4 8 0 12 7C16 0 26 4 21 12Z",
-    "Редактор": "M9 7a3 3 0 1 1-6 0a3 3 0 1 1 6 0M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0M8 9L21 20M8 15L21 4",
+    "AI Улучшение": "M10 4Q11 12 19 13Q11 14 10 22Q9 14 1 13Q9 12 10 4ZM19 2V8M16 5H22",
+    "Удаление фона": "M3 8V3H8M16 3H21V8M21 16V21H16M8 21H3V16M7 17L11 7L17 17Z",
+    "Конвертер": "M3 7H21L16 2M21 17H3L8 22",
+    "Фоторедактор": "M3 3H21V21H3ZM3 17L9 11L13 15L16 12L21 17M15 7H16V8H15Z",
+    "Видеоредактор": "M9 7a3 3 0 1 1-6 0a3 3 0 1 1 6 0M9 17a3 3 0 1 1-6 0a3 3 0 1 1 6 0M8 9L21 20M8 15L21 4",
     "panel": "M3 4H21V20H3ZM9 4V20",
     "link": "M10 14L14 10M8 10L5 13A4 4 0 0 0 11 19L14 16M10 8L13 5A4 4 0 0 1 19 11L16 14",
     "arrow": "M12 20V4M5 11L12 4L19 11",
@@ -53,8 +57,12 @@ MARKS["Downloader"] = (
 )
 
 
-def sidebar_icon(name: str) -> QIcon:
-    source = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{MARKS[name]}</svg>'
+def sidebar_icon(name: str, *, gradient=None) -> QIcon:
+    mark = MARKS[name]
+    if gradient:
+        light, deep = gradient
+        mark = mark.replace("#bf9aff", light).replace("#6936e6", deep).replace("#c1b6ff", light)
+    source = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">{mark}</svg>'
     renderer = QSvgRenderer(QByteArray(source.encode()))
     pixmap = QPixmap(144, 144)
     pixmap.setDevicePixelRatio(6)

@@ -2,6 +2,13 @@ name: Build Downloader
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (vX.Y.Z)"
+        required: true
+        type: string
+  push:
+    tags: ["v*.*.*"]
   pull_request:
     paths:
       - ".github/workflows/build-desktop.yml"
@@ -33,6 +40,8 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: python -m pip install -r requirements-build.txt
       - run: python packaging/build.py
+        env:
+          DOWNLOADER_VERSION: ${{ inputs.version || (github.ref_type == 'tag' && github.ref_name) || '0.1.0' }}
       - uses: actions/upload-artifact@v4
         with:
           name: Downloader-${{ matrix.target }}

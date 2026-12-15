@@ -1,5 +1,8 @@
 """Shared Apple + Linear shell, navigation and link controls."""
 
+from string import Template
+from typing import NamedTuple
+
 from PySide6.QtCore import QVariantAnimation, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QRadialGradient
 from PySide6.QtWidgets import QHBoxLayout, QLayout, QScrollArea, QLabel, QPushButton, QVBoxLayout, QWidget
@@ -7,12 +10,42 @@ from PySide6.QtWidgets import QHBoxLayout, QLayout, QScrollArea, QLabel, QPushBu
 from downloader.icons import sidebar_icon
 
 ACCENTS = {"YouTube": "#ff4959", "TikTok": "#25e5df", "Instagram": "#f15daf",
-           "SoundCloud": "#ff792f", "Twitch": "#aa79ff", "Главная": "#8b5cf6"}
+           "SoundCloud": "#ff792f", "Twitch": "#aa79ff"}
 
-STYLE = """
-QWidget#shell, QDialog#settingsDialog { background: #111113; }
-QWidget#sidebar { background: #18181b; border-right: 1px solid #303034; }
-QWidget#header { border-bottom: 1px solid #29292e; }
+class Theme(NamedTuple):
+    base: str
+    side: str
+    line: str
+    divider: str
+    card: str
+    border: str
+    selected: str
+    outline: str
+    accent: str
+    light: str
+    deep: str
+    text: str
+
+    def stylesheet(self):
+        return _STYLE.substitute(self._asdict(), hover=QColor(self.accent).lighter(112).name())
+
+
+DEFAULT_THEME = "Purple"
+THEMES = {
+    "Graphite": Theme("#151618", "#1e2023", "#35383d", "#303338", "#282b30", "#51555c",
+                      "#35393f", "#545a63", "#747e8c", "#dce1e8", "#606977", "#ffffff"),
+    "Midnight": Theme("#070d1d", "#0e162a", "#222f4a", "#1c2842", "#141f37", "#31466e",
+                      "#192f57", "#345797", "#387af7", "#8ac9ff", "#2551eb", "#e2efff"),
+    "Ocean": Theme("#071a20", "#0d242b", "#193d45", "#14373e", "#123039", "#27535c",
+                   "#124147", "#217079", "#069e99", "#65fbe1", "#00839c", "#d5fff9"),
+    "Purple": Theme("#150e20", "#20162e", "#3d2c53", "#332543", "#2b1d3e", "#553972",
+                    "#422865", "#70429a", "#9451ee", "#e6a3ff", "#7822de", "#f4eaff"),
+}
+
+_STYLE = Template("""
+QWidget#shell, QDialog#settingsDialog { background: $base; }
+QWidget#sidebar { background: $side; border-right: 1px solid $line; }
+QWidget#header { border-bottom: 1px solid $divider; }
 QLabel, QCheckBox { color: #fafafa; font-size: 13px; }
 QLabel#brand { font-size: 18px; font-weight: 700; }
 QLabel#section { color: #909098; font-size: 11px; font-weight: 600; padding-left: 11px; }
@@ -20,50 +53,52 @@ QLabel#previewTitle { font-size: 18px; font-weight: 600; }
 QLabel#heading { font-size: 26px; font-weight: 700; }
 QLabel#muted { color: #a1a1aa; }
 QWidget#previewCard, QWidget#linkComposer, QWidget#libraryRow {
-    background: #222225; border: 1px solid #35353b; border-radius: 16px;
+    background: $card; border: 1px solid #35353b; border-radius: 16px;
 }
-QWidget#linkComposer { border-color: #44444c; }
-QLabel#videoCover, QLabel#instagramImage { background: #111113; border-radius: 10px; }
+QWidget#linkComposer { border-color: $border; }
+QLabel#videoCover, QLabel#instagramImage { background: $base; border-radius: 10px; }
 QLabel#instagramImage:focus { border: 1px solid #f15daf; }
 QLineEdit, QComboBox, QPlainTextEdit, QMenu, QComboBox QAbstractItemView {
-    background: #222225; color: #fafafa; border: 1px solid #39393f;
-    border-radius: 8px; padding: 8px; selection-background-color: #6542ae;
+    background: $card; color: #fafafa; border: 1px solid $line;
+    border-radius: 8px; padding: 8px; selection-background-color: $outline;
 }
-QLineEdit:focus, QComboBox:focus { border-color: #a78bfa; }
+QLineEdit:focus, QComboBox:focus { border-color: $light; }
 QLineEdit#linkInput { background: transparent; border: none; padding: 4px; min-height: 30px;
     font-size: 15px; placeholder-text-color: #a1a1aa; }
-QPushButton { color: #ededf1; background: #303034; border: 1px solid #414147;
+QPushButton { color: #ededf1; background: $line; border: 1px solid $line;
     font-size: 13px; border-radius: 9px; padding: 8px 11px; }
-QPushButton:hover, QMenu::item:selected { background: #404047; }
-QPushButton:disabled { color: #85858d; background: #29292d; }
+QPushButton:hover, QMenu::item:selected { background: $selected; }
+QPushButton:disabled { color: #85858d; background: $divider; }
 QPushButton#navigation, QPushButton#utility {
     background: transparent; border: 1px solid transparent; padding: 9px; color: #d4d4db;
 }
 QPushButton#navigation { text-align: left; font-size: 14px; }
-QPushButton#navigation:hover, QPushButton#utility:hover { background: #27272c; }
+QPushButton#navigation:hover, QPushButton#utility:hover { background: $selected; }
 QPushButton#navigation:checked, QPushButton#utility:checked, QPushButton#qualityOption:checked {
-    background: #33284d; color: #ede6ff; border-color: #514073;
+    background: $selected; color: $text; border-color: $outline;
 }
-QPushButton#qualityOption { background: #1b1b1e; padding: 6px 9px; }
-QPushButton#qualityOption:hover, QPushButton:focus { border-color: #966dfa; }
-QPushButton#primary { background: #8b5cf6; color: white; font-weight: 600; border: none; padding: 10px 16px; }
-QPushButton#primary:hover { background: #9c74fb; }
-QPushButton#primary:disabled { background: #50426a; }
+QPushButton#qualityOption { background: $side; padding: 6px 9px; }
+QPushButton#qualityOption:hover, QPushButton:focus { border-color: $light; }
+QPushButton#primary { background: $accent; color: white; font-weight: 600; border: none; padding: 10px 16px; }
+QPushButton#primary:hover { background: $hover; }
+QPushButton#primary:disabled { background: $selected; }
 QPushButton#carouselArrow { border-radius: 16px; padding: 0; min-width: 32px; min-height: 32px; font-size: 20px; }
-QProgressBar { background: #252529; color: white; border: none; border-radius: 6px; min-height: 18px; text-align: center; }
-QProgressBar::chunk { background: #7951db; border-radius: 6px; }
+QProgressBar { background: $divider; color: white; border: none; border-radius: 6px; min-height: 18px; text-align: center; }
+QProgressBar::chunk { background: $accent; border-radius: 6px; }
 QPlainTextEdit { font-family: monospace; font-size: 12px; }
 QScrollBar:vertical { width: 7px; background: transparent; }
-QScrollBar::handle:vertical { background: #45454e; border-radius: 3px; min-height: 28px; }
+QScrollBar::handle:vertical { background: $border; border-radius: 3px; min-height: 28px; }
 QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }
+QWidget#photoStage { background: $side; border: 1px dashed $outline; border-radius: 16px; }
 QScrollArea { background: transparent; border: none; }
-"""
+""")
 
 
 class Workspace(QWidget):
     def __init__(self):
         super().__init__()
-        self.accent = QColor(ACCENTS["Главная"])
+        self.theme_accent = THEMES[DEFAULT_THEME].accent
+        self.accent = QColor(self.theme_accent)
         self.animation = QVariantAnimation(self)
         self.animation.setDuration(320)
         self.animation.valueChanged.connect(self._tint)
@@ -71,7 +106,7 @@ class Workspace(QWidget):
     def set_accent(self, name):
         self.animation.stop()
         self.animation.setStartValue(self.accent)
-        self.animation.setEndValue(QColor(ACCENTS.get(name, "#8b5cf6")))
+        self.animation.setEndValue(QColor(ACCENTS.get(name, self.theme_accent)))
         self.animation.start()
 
     def _tint(self, color):
